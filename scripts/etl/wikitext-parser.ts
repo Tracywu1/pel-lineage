@@ -223,9 +223,9 @@ export function deriveSeasonAndWindow(isoDate: string): SeasonWindowInfo {
     windowType = "winter";
   } else if (month === 2 || month === 3) {
     windowType = "spring";
-  } else if (month === 4 || month === 5) {
+  } else if (month === 4) {
     windowType = "mid_season";
-  } else if (month === 6 || month === 7) {
+  } else if (month === 5 || month === 6 || month === 7) {
     windowType = "summer";
   } else if (month === 8 || month === 9) {
     windowType = "fall";
@@ -242,12 +242,12 @@ export function deriveSeasonAndWindow(isoDate: string): SeasonWindowInfo {
     return { seasonCode: `2021-${s}`, windowType };
   }
   if (year === 2022 || year === 2023) {
-    const split = month <= 5 ? "Spring" : month <= 11 ? "Summer" : "Spring";
+    const split = month <= 4 ? "Spring" : month <= 11 ? "Summer" : "Spring";
     const targetYear = month === 12 ? year + 1 : year;
     return { seasonCode: `${targetYear}-${split}`, windowType };
   }
   if (year === 2024) {
-    if (month <= 5) {
+    if (month <= 4) {
       return { seasonCode: "2024-Spring", windowType };
     }
     if (month <= 8) {
@@ -259,12 +259,15 @@ export function deriveSeasonAndWindow(isoDate: string): SeasonWindowInfo {
     return { seasonCode: "2025-Spring", windowType };
   }
 
-  // 2025+ PEL uses Spring & Fall splits (with Dec winter window feeding next year's Spring)
+  // 2025+ PEL splits: Jan–Apr Spring, May–Jun Summer window, Jul–Nov Fall, Dec next year's Spring
   if (month === 12) {
     return { seasonCode: `${year + 1}-Spring`, windowType };
   }
-  if (month <= 5) {
+  if (month <= 4) {
     return { seasonCode: `${year}-Spring`, windowType };
+  }
+  if (month <= 6) {
+    return { seasonCode: `${year}-Summer`, windowType };
   }
   return { seasonCode: `${year}-Fall`, windowType };
 }

@@ -5,24 +5,24 @@
  * Light Cool-Gray PEN Chamfer Arena + Full-Color Crest Noise Control
  * ============================================================================ */
 @theme {
-  --color-canvas: #eef1f5;
-  --color-canvas-grid: #dce3ec;
-  --color-canvas-grid-strong: #c8d2df;
+  --color-canvas: #f2f3f5;
+  --color-canvas-grid: #d6dae0;
+  --color-canvas-grid-strong: #c3c9d2;
   --color-surface: #f8fafc;
   --color-surface-elevated: #ffffff;
-  --color-surface-muted: #e5eaf1;
+  --color-surface-muted: #e7ebef;
 
-  --color-ink: #0f172a;
+  --color-ink: #0d0f12;
   --color-ink-secondary: #334155;
   --color-ink-muted: #64748b;
   --color-ink-subtle: #94a3b8;
 
-  --color-border-subtle: #d5dce6;
-  --color-border-default: #b8c4d4;
-  --color-border-strong: #0f172a;
+  --color-border-subtle: #d6dae0;
+  --color-border-default: #bcc3ce;
+  --color-border-strong: #0d0f12;
 
   --color-accent-primary: #1d4ed8;
-  --color-accent-marquee: #c2410c;
+  --color-accent-marquee: #ff451a;
   --color-accent-loan: #0f766e;
   --color-accent-academy: #15803d;
   --color-accent-free-agent: #475569;
