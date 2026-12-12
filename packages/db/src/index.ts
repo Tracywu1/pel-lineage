@@ -1,6 +1,27 @@
-/**
- * @pel/db placeholder entry.
- * PostgreSQL 16 + pgvector + Drizzle ORM schemas will be implemented in Ticket #02
- * after reviewing the Liquipedia probe report.
- */
-export const DB_EMBEDDING_DIMENSION = 1024 as const;
+export { closeDb, db, getDatabaseUrl, getDb, getPool } from "./client.js";
+export {
+  DB_EMBEDDING_DIMENSION,
+  type EsportsDoc,
+  esportsDocs,
+  type Franchise,
+  franchises,
+  type NewEsportsDoc,
+  type NewFranchise,
+  type NewPlayer,
+  type NewPlayerAlias,
+  type NewSeasonRoster,
+  type NewTeamIdentity,
+  type NewTransfer,
+  type Player,
+  type PlayerAlias,
+  playerAliases,
+  players,
+  type SeasonRoster,
+  schema,
+  seasonRosters,
+  type TeamIdentity,
+  type Transfer,
+  teamIdentities,
+  transfers,
+} from "./schema.js";
+export { segmentZhText } from "./segmenter.js";

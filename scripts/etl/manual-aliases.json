@@ -1,0 +1,32 @@
+[
+  {
+    "liquipediaSlug": "Paraboy",
+    "aliases": [
+      { "alias": "伞兵", "aliasType": "nickname" },
+      { "alias": "朱伯丞", "aliasType": "real_name_zh" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Order",
+    "aliases": [{ "alias": "令", "aliasType": "nickname" }]
+  },
+  {
+    "liquipediaSlug": "Jimmy",
+    "aliases": [{ "alias": "居米", "aliasType": "nickname" }]
+  },
+  {
+    "liquipediaSlug": "33Svan",
+    "aliases": [{ "alias": "33", "aliasType": "nickname" }]
+  },
+  {
+    "liquipediaSlug": "33z",
+    "aliases": [{ "alias": "33", "aliasType": "nickname" }]
+  },
+  {
+    "liquipediaSlug": "Suk (Feng Shujie)",
+    "aliases": [
+      { "alias": "Suk", "aliasType": "handle" },
+      { "alias": "舒克", "aliasType": "nickname" }
+    ]
+  }
+]
