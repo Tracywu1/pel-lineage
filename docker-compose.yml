@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: pel-lineage-pg
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: pel
+      POSTGRES_PASSWORD: pel_dev_pass
+      POSTGRES_DB: pel_lineage
+    volumes:
+      - pel_pgdata:/var/lib/postgresql/data
+      - ./packages/db/docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pel -d pel_lineage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  pel_pgdata:

@@ -10,20 +10,29 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc --noEmit -p tsconfig.json",
-    "test": "turbo run test",
+    "test": "turbo run test && vitest run scripts/etl",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
+    "db:generate": "pnpm --filter @pel/db db:generate",
+    "db:migrate": "pnpm --filter @pel/db db:migrate",
+    "db:push": "pnpm --filter @pel/db db:push",
+    "db:seed": "tsx scripts/etl/ingest-pel.ts",
     "prepare": "lefthook install"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.0.0",
     "@commitlint/cli": "^19.8.0",
     "@commitlint/config-conventional": "^19.8.0",
+    "@pel/db": "workspace:*",
+    "@pel/shared": "workspace:*",
     "@types/node": "^22.15.0",
+    "dotenv": "^16.5.0",
+    "drizzle-orm": "^0.43.1",
     "lefthook": "^1.11.0",
     "tsx": "^4.19.0",
     "turbo": "^2.5.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
   }
 }
