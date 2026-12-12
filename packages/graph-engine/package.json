@@ -16,7 +16,8 @@
     "build": "tsup src/index.ts --format esm --dts --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "bench": "tsx benchmarks/engine-bench.ts"
+    "bench": "tsx benchmarks/engine-bench.ts",
+    "bench:teammates": "tsx benchmarks/teammate-bench.ts"
   },
   "dependencies": {
     "@pel/shared": "workspace:*"

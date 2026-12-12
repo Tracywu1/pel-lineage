@@ -1,6 +1,6 @@
-# PEL Lineage 图形引擎量化性能压测报告（工单 #04A）
+# PEL Lineage 图形引擎量化性能压测报告（工单 #04A & #04B）
 
-> 本文档中所有数据均由可复现压测脚本 [`packages/graph-engine/benchmarks/engine-bench.ts`](../packages/graph-engine/benchmarks/engine-bench.ts) 实测生成，未做任何人工估算或编造。
+> 本文档中所有数据均由可复现压测脚本 [`packages/graph-engine/benchmarks/engine-bench.ts`](../packages/graph-engine/benchmarks/engine-bench.ts) 与 [`packages/graph-engine/benchmarks/teammate-bench.ts`](../packages/graph-engine/benchmarks/teammate-bench.ts) 实测生成，未做任何人工估算或编造。
 
 ---
 
@@ -92,3 +92,36 @@ pnpm --filter @pel/graph-engine bench
 1. **视觉降噪与拓扑可读性**：在真实 20 支 PEL 俱乐部、730 条选手转会数据上，加权 Barycenter + 确定性精调将同赛季跨队交叉数从 `1,508` 降至 **`1,208`（`-19.89%`）**；配合同窗曲线分轨展开，显著消除了同赛季转会窗竖线堆叠问题。
 2. **裁剪与交互响应**：四叉树视口裁剪在 `zoom = 1.6` 下稳定剔除 **`74.8%`（真实数据）至 `80.5%`（5,000 边压测）** 的屏外边与超 70%–80% 的 Canvas2D 绘制调用；三次贝塞尔像素级拾取在 5,000 边规模下 P95 仅 **`0.1149 ms`**（远低于 `1 ms` 门槛）。
 3. **60fps 预算余量**：即便在 7 倍真实规模（5,000 边）下，包含四叉树裁剪、LOD 2 方向箭头与无重叠标签避让的完整单帧 JS 管线 P95 仍稳守 **`2.303 ms`**，为浏览器原生 Canvas2D 光栅化留出超过 `14 ms` 的充裕 60fps 帧预算。
+
+---
+
+## 5. 场景 C：副视图「队友关系图谱」真实 PEL 数据集压测（工单 #04B）
+
+数据来源：真实入库 PEL `season_rosters`（仅限 `role = 'player'`）经 `GET /api/graph/teammates` 派生的无向共事关系网；由可复现压测脚本 [`packages/graph-engine/benchmarks/teammate-bench.ts`](../packages/graph-engine/benchmarks/teammate-bench.ts) 在同一 Node `v22.24.0` 环境下实测生成。
+
+### 复现命令
+
+```bash
+# 1. 启动本地 Hono API 服务
+pnpm --filter @pel/agent-server start
+
+# 2. 执行队友关系图谱引擎压测脚本
+pnpm --filter @pel/graph-engine bench:teammates
+```
+
+> 可选环境变量：`PEL_TEAMMATE_API_URL`（默认 `http://localhost:4000/api/graph/teammates`）或 `PEL_TEAMMATE_SNAPSHOT=<json路径>`。
+
+### 5.1 真实 PEL 队友图谱规模与算法实测指标
+
+| 测试项目                                   | 实测条件 / 规模                         |               平均耗时（Avg） |                      P95 耗时 | 关键验收指标                                                      |
+| :----------------------------------------- | :-------------------------------------- | ----------------------------: | ----------------------------: | :---------------------------------------------------------------- |
+| **真实 PEL 队友图谱规模**                  | `season_rosters (role = 'player')`      |              **`337` 名选手** |      **`4,881` 条无向共事边** | 剔除孤立散点，100% 连通主分量                                     |
+| **确定性力导向单 tick 计算**               | Barnes-Hut 四叉树斥力 + 胡克弹簧 + 碰撞 |                **`1.876 ms`** |                **`2.639 ms`** | P50 `1.768 ms`，Max `3.353 ms`（Worker 线程每批无主线程阻塞）     |
+| **力导向退火收敛至 `SETTLED`**             | `alpha: 1.0 → < 0.004` 自动休眠         |               **`249` ticks** |     **`468.39 ms`（总耗时）** | `finalAlpha = 0.00393`，全部坐标有限（`0` 个 `NaN`/`Infinity`）   |
+| **邻接表构建（`buildTeammateAdjacency`）** | `337` 节点 / `4,881` 边                 |                **`6.637 ms`** |                             — | 一次性构建，内存常驻供交互与路径探针毫秒级复用                    |
+| **BFS 六度最短路径（1,000 次随机选手对）** | 同跳数按共事赛季总权重最高择优          | **`0.3255 ms`（`325.5 µs`）** | **`0.7346 ms`（`734.6 µs`）** | 1,000/1,000 可达（`100.0%`），平均 **`2.27` 度**，最大 **`4` 度** |
+
+### 5.2 结论摘要（副视图 #04B）
+
+1. **小世界实证与亚毫秒路径查询**：真实 PEL 337 名选手、4,881 条无向共事边构成高连通小世界网络（随机 1,000 对 100% 可达、平均仅 `2.27` 度、最大 `4` 度）；带同跳数共事权重择优的逐层 BFS 单次查询平均仅 **`325.5 µs`**（P95 **`734.6 µs`**），可实现键入即出结果且供工单 #05 MCP 工具直接复用。
+2. **后台物理收敛与零主线程卡顿**：Barnes-Hut 确定性力导向引擎在真实 337 节点 / 4,881 边上单 tick 平均 **`1.876 ms`**，仅需 **`249` ticks（总计 `468.39 ms`）** 即收敛至 `SETTLED` 并自动休眠停算，配合 Web Worker + `Float32Array` Transferable 零拷贝传输彻底消除主线程长任务阻塞。

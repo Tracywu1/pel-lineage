@@ -35,6 +35,13 @@ export {
   type WorldBounds,
 } from "./camera.js";
 export {
+  computeTeammateNodeRadius,
+  ForceSimulation,
+  type ForceSimulationEdgeInput,
+  type ForceSimulationNodeInput,
+  type ForceSimulationOptions,
+} from "./force-layout.js";
+export {
   buildTimelineLayout,
   computeLaneCenterY,
   hitTestLayoutEdge,
@@ -93,3 +100,22 @@ export {
   type TimelineHighlightState,
   type TimelineRendererOptions,
 } from "./renderer.js";
+export {
+  buildTeammateAdjacency,
+  findShortestTeammatePath,
+  type TeammateAdjacencyGraph,
+  type TeammateAdjacencyNeighbor,
+  type TeammateGraphInput,
+  type TeammateShortestPathResult,
+} from "./teammate-graph.js";
+export {
+  buildNodePositionQuadtree,
+  computePositionsBounds,
+  formatCoStintEdgeBadge,
+  renderTeammateFrame,
+  TeammateCanvasRenderer,
+  type TeammateFrameMetrics,
+  type TeammateHighlightState,
+  type TeammatePureRenderInput,
+  type TeammateRendererOptions,
+} from "./teammate-renderer.js";
