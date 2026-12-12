@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/* ============================================================================
+ * PEL Lineage V2 Design Tokens (Synced with @pel/shared PEL_TOKENS)
+ * Light Cool-Gray PEN Chamfer Arena + Full-Color Crest Noise Control
+ * ============================================================================ */
+@theme {
+  --color-canvas: #eef1f5;
+  --color-canvas-grid: #dce3ec;
+  --color-canvas-grid-strong: #c8d2df;
+  --color-surface: #f8fafc;
+  --color-surface-elevated: #ffffff;
+  --color-surface-muted: #e5eaf1;
+
+  --color-ink: #0f172a;
+  --color-ink-secondary: #334155;
+  --color-ink-muted: #64748b;
+  --color-ink-subtle: #94a3b8;
+
+  --color-border-subtle: #d5dce6;
+  --color-border-default: #b8c4d4;
+  --color-border-strong: #0f172a;
+
+  --color-accent-primary: #1d4ed8;
+  --color-accent-marquee: #c2410c;
+  --color-accent-loan: #0f766e;
+  --color-accent-academy: #15803d;
+  --color-accent-free-agent: #475569;
+  --color-accent-danger: #dc2626;
+
+  --font-sans:
+    "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui,
+    -apple-system, sans-serif;
+  --font-mono:
+    "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  height: 100%;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* ============================================================================
+ * Double-Nested 45-Degree Chamfer Primitives
+ * IMPORTANT: Never mix `clip-path` with native CSS `border`.
+ * Strictly limited to 3 UI surfaces:
+ *   1. Top mode switcher (.chamfer-sm)
+ *   2. Team lane card (.chamfer-sm)
+ *   3. Marquee / detail floating card (.chamfer-md)
+ * ============================================================================ */
+.chamfer-sm {
+  --chamfer-border: var(--color-border-default);
+  --chamfer-bg: var(--color-surface);
+  display: inline-block;
+  padding: 1px;
+  background-color: var(--chamfer-border);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+.chamfer-sm-inner {
+  width: 100%;
+  height: 100%;
+  background-color: var(--chamfer-bg);
+  clip-path: polygon(
+    5.5px 0,
+    100% 0,
+    100% calc(100% - 5.5px),
+    calc(100% - 5.5px) 100%,
+    0 100%,
+    0 5.5px
+  );
+}
+
+.chamfer-md {
+  --chamfer-border: var(--color-border-strong);
+  --chamfer-bg: var(--color-surface-elevated);
+  display: block;
+  padding: 1px;
+  background-color: var(--chamfer-border);
+  clip-path: polygon(
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%,
+    0 12px
+  );
+}
+
+.chamfer-md-inner {
+  width: 100%;
+  height: 100%;
+  background-color: var(--chamfer-bg);
+  clip-path: polygon(
+    11.5px 0,
+    100% 0,
+    100% calc(100% - 11.5px),
+    calc(100% - 11.5px) 100%,
+    0 100%,
+    0 11.5px
+  );
+}
+
+.chamfer-focus-strong {
+  --chamfer-border: var(--color-border-strong);
+}
+
+.lane-dimmed {
+  opacity: 0.32;
+  filter: grayscale(75%);
+  transition:
+    opacity 180ms ease,
+    filter 180ms ease;
+}

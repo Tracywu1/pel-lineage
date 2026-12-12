@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build & Cache outputs
+.next/
+dist/
+.turbo/
+*.tsbuildinfo
+coverage/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Probe script cache
+scripts/.cache/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
