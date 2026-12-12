@@ -65,13 +65,25 @@ describe("splitRealName & deriveSeasonAndWindow", () => {
       seasonCode: "2021-S3",
       windowType: "summer",
     });
+    expect(deriveSeasonAndWindow("2023-05-20")).toEqual({
+      seasonCode: "2023-Summer",
+      windowType: "summer",
+    });
     expect(deriveSeasonAndWindow("2024-01-19")).toEqual({
       seasonCode: "2024-Spring",
       windowType: "winter",
     });
+    expect(deriveSeasonAndWindow("2024-05-15")).toEqual({
+      seasonCode: "2024-Summer",
+      windowType: "summer",
+    });
     expect(deriveSeasonAndWindow("2025-05-18")).toEqual({
-      seasonCode: "2025-Spring",
-      windowType: "mid_season",
+      seasonCode: "2025-Summer",
+      windowType: "summer",
+    });
+    expect(deriveSeasonAndWindow("2025-06-10")).toEqual({
+      seasonCode: "2025-Summer",
+      windowType: "summer",
     });
   });
 });

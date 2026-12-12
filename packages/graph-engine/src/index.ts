@@ -1,14 +1,35 @@
-import { PEL_TOKENS } from "@pel/shared";
-
-/**
- * Pure framework-agnostic geometry helper placeholder for Canvas2D lane layout.
- * Computes the vertical center Y coordinate (in CSS pixels) of a club swimlane.
- */
-export function computeLaneCenterY(laneIndex: number): number {
-  if (!Number.isInteger(laneIndex) || laneIndex < 0) {
-    throw new RangeError("laneIndex must be a non-negative integer");
-  }
-
-  const { rulerHeight, laneHeight, laneGap } = PEL_TOKENS.geometry;
-  return rulerHeight + laneIndex * (laneHeight + laneGap) + laneHeight / 2;
-}
+export {
+  Camera2D,
+  type CameraOptions,
+  type CameraState,
+  type FitPadding,
+  type Point2D,
+  type WorldBounds,
+} from "./camera.js";
+export {
+  buildTimelineLayout,
+  type CubicBezierCurve,
+  computeLaneCenterY,
+  distanceSquaredToCubicBezier,
+  type HitTestFocusContext,
+  hitTestLayoutEdge,
+  LANE_GAP,
+  LANE_HEADER_WIDTH,
+  LANE_HEIGHT,
+  LANE_PITCH,
+  type LayoutFilterOptions,
+  RULER_HEIGHT,
+  SEASON_COLUMN_WIDTH,
+  TIMELINE_END_PADDING_X,
+  TIMELINE_START_X,
+  type TimelineLaneLayout,
+  type TimelineLayoutResult,
+  type TimelineSeasonLayout,
+  type TimelineTransferEdgeLayout,
+} from "./layout.js";
+export {
+  type FrameMetrics,
+  TimelineCanvasRenderer,
+  type TimelineHighlightState,
+  type TimelineRendererOptions,
+} from "./renderer.js";

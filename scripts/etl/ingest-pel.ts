@@ -24,6 +24,7 @@ import {
 import type { PersonRole, PlayerAliasType, PlayerStatus } from "@pel/shared";
 import { config as loadEnv } from "dotenv";
 import { count, sql } from "drizzle-orm";
+import { resolveLocalTeamLogoUrl } from "./fetch-team-logos.js";
 import { generateAllTeamLogos } from "./generate-team-logos.js";
 import {
   extractMonthlyTransferPagesFromNavbox,
@@ -75,17 +76,19 @@ const PEL_SEASON_WINDOWS: ReadonlyArray<{ code: string; start: string; end: stri
   { code: "2021-S2", start: "2021-04-01", end: "2021-06-30" },
   { code: "2021-S3", start: "2021-07-01", end: "2021-09-30" },
   { code: "2021-S4", start: "2021-10-01", end: "2021-12-31" },
-  { code: "2022-Spring", start: "2022-01-01", end: "2022-05-31" },
-  { code: "2022-Summer", start: "2022-06-01", end: "2022-12-31" },
-  { code: "2023-Spring", start: "2023-01-01", end: "2023-05-31" },
-  { code: "2023-Summer", start: "2023-06-01", end: "2023-12-31" },
-  { code: "2024-Spring", start: "2024-01-01", end: "2024-05-31" },
-  { code: "2024-Summer", start: "2024-06-01", end: "2024-08-31" },
+  { code: "2022-Spring", start: "2022-01-01", end: "2022-04-30" },
+  { code: "2022-Summer", start: "2022-05-01", end: "2022-12-31" },
+  { code: "2023-Spring", start: "2023-01-01", end: "2023-04-30" },
+  { code: "2023-Summer", start: "2023-05-01", end: "2023-12-31" },
+  { code: "2024-Spring", start: "2024-01-01", end: "2024-04-30" },
+  { code: "2024-Summer", start: "2024-05-01", end: "2024-08-31" },
   { code: "2024-Fall", start: "2024-09-01", end: "2024-12-31" },
-  { code: "2025-Spring", start: "2025-01-01", end: "2025-05-31" },
-  { code: "2025-Fall", start: "2025-06-01", end: "2025-12-31" },
-  { code: "2026-Spring", start: "2026-01-01", end: "2026-05-31" },
-  { code: "2026-Fall", start: "2026-06-01", end: "2026-12-31" },
+  { code: "2025-Spring", start: "2025-01-01", end: "2025-04-30" },
+  { code: "2025-Summer", start: "2025-05-01", end: "2025-06-30" },
+  { code: "2025-Fall", start: "2025-07-01", end: "2025-12-31" },
+  { code: "2026-Spring", start: "2026-01-01", end: "2026-04-30" },
+  { code: "2026-Summer", start: "2026-05-01", end: "2026-06-30" },
+  { code: "2026-Fall", start: "2026-07-01", end: "2026-12-31" },
 ];
 
 const TOP_BID_ABSOLUTE_THRESHOLD_CNY = 3_000_000;
@@ -723,18 +726,20 @@ async function main(): Promise<void> {
   }
 
   // 7. Build Franchises, Team Identities, Players, Player Aliases, Season Rosters, Esports Docs
-  const franchiseRows: NewFranchise[] = PEL_FRANCHISES.map((f) => ({
-    id: f.id,
-    canonicalCode: f.canonicalCode,
-    canonicalNameZh: f.canonicalNameZh,
-    canonicalNameEn: f.canonicalNameEn,
-    liquipediaPage: f.liquipediaPage,
-    liquipediaAliases: [...f.liquipediaAliases],
-    logoUrl: f.logoUrl,
-    brandColor: f.brandColor,
-    foundedDate: franchiseFoundedDates.get(f.id) ?? null,
-    isActive: f.isActive,
-  }));
+  const franchiseRows: NewFranchise[] = await Promise.all(
+    PEL_FRANCHISES.map(async (f) => ({
+      id: f.id,
+      canonicalCode: f.canonicalCode,
+      canonicalNameZh: f.canonicalNameZh,
+      canonicalNameEn: f.canonicalNameEn,
+      liquipediaPage: f.liquipediaPage,
+      liquipediaAliases: [...f.liquipediaAliases],
+      logoUrl: await resolveLocalTeamLogoUrl(REPO_ROOT, f.id, f.logoUrl),
+      brandColor: f.brandColor,
+      foundedDate: franchiseFoundedDates.get(f.id) ?? null,
+      isActive: f.isActive,
+    })),
+  );
 
   const franchiseById = new Map(PEL_FRANCHISES.map((f) => [f.id, f]));
 

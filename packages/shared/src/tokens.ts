@@ -5,36 +5,36 @@
 export const PEL_TOKENS = {
   color: {
     /** Canvas & Surface hierarchy (Light Cool-Gray Arena) */
-    canvasBg: "#EEF1F5",
-    canvasGrid: "#DCE3EC",
-    canvasGridStrong: "#C8D2DF",
+    canvasBg: "#F2F3F5",
+    canvasGrid: "#D6DAE0",
+    canvasGridStrong: "#C3C9D2",
     surface: "#F8FAFC",
     surfaceElevated: "#FFFFFF",
-    surfaceMuted: "#E5EAF1",
+    surfaceMuted: "#E7EBEF",
 
     /** Ink & Typography hierarchy */
-    inkPrimary: "#0F172A",
+    inkPrimary: "#0D0F12",
     inkSecondary: "#334155",
     inkMuted: "#64748B",
     inkSubtle: "#94A3B8",
 
     /** Structural & Chamfer borders */
-    borderSubtle: "#D5DCE6",
-    borderDefault: "#B8C4D4",
-    borderStrong: "#0F172A",
+    borderSubtle: "#D6DAE0",
+    borderDefault: "#BCC3CE",
+    borderStrong: "#0D0F12",
 
     /** Restrained semantic transfer / arena accents (NO neon glow) */
     accentPrimary: "#1D4ED8",
-    accentMarquee: "#C2410C",
+    accentMarquee: "#FF451A",
     accentLoan: "#0F766E",
     accentAcademy: "#15803D",
     accentFreeAgent: "#475569",
     accentDanger: "#DC2626",
 
     /** Canvas curve defaults */
-    edgeDefault: "#94A3B8",
-    edgeMuted: "#CBD5E1",
-    edgeActive: "#0F172A",
+    edgeDefault: "#CBD0D6",
+    edgeMuted: "#E2E5EA",
+    edgeActive: "#0D0F12",
   },
   geometry: {
     /** 45-degree chamfer bevel lengths (strictly limited to 3 UI surfaces) */
@@ -50,16 +50,17 @@ export const PEL_TOKENS = {
     rulerHeight: 40,
 
     /** Canvas2D graph primitive metrics */
-    nodeRadius: 5,
-    nodeRadiusActive: 7,
+    nodeRadius: 4.5,
+    nodeRadiusActive: 6.5,
     edgeWidthDefault: 1.5,
+    edgeWidthTopBid: 2.5,
     edgeWidthActive: 2.75,
   },
   focus: {
     /** Related club/path focus state: 100% full-color + ink-black strong border */
     relatedOpacity: 1,
     relatedGrayscale: 0,
-    relatedBorderColor: "#0F172A",
+    relatedBorderColor: "#0D0F12",
 
     /** Unrelated lane dimming state: opacity 0.32 + grayscale(75%) */
     dimmedOpacity: 0.32,

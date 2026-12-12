@@ -1,5 +1,18 @@
 import { serve } from "@hono/node-server";
+import {
+  getPlayerProfileById,
+  getTeamProfileById,
+  getTransferGraphData,
+  searchPelEntities,
+} from "@pel/db";
+import {
+  EntitySearchResultSchema,
+  PlayerProfileResponseSchema,
+  TeamProfileResponseSchema,
+  TransferGraphResponseSchema,
+} from "@pel/shared";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { z } from "zod";
 
 const HealthResponseSchema = z.object({
@@ -11,12 +24,75 @@ export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
 export const app = new Hono();
 
+const allowedOrigins = (process.env.CORS_ORIGIN ?? "http://localhost:3000")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+
+app.use(
+  "*",
+  cors({
+    origin:
+      allowedOrigins.length === 1 ? (allowedOrigins[0] ?? "http://localhost:3000") : allowedOrigins,
+    allowMethods: ["GET", "OPTIONS"],
+    allowHeaders: ["Content-Type"],
+  }),
+);
+
 app.get("/health", (c) => {
   const payload = HealthResponseSchema.parse({
     status: "ok",
     service: "pel-agent-server",
   });
   return c.json(payload);
+});
+
+app.get("/api/graph/transfers", async (c) => {
+  const data = await getTransferGraphData();
+  const payload = TransferGraphResponseSchema.parse(data);
+  return c.json(payload);
+});
+
+app.get("/api/players/:id", async (c) => {
+  const id = c.req.param("id").trim();
+  if (id.length === 0) {
+    return c.json({ error: "Invalid player id" }, 400);
+  }
+  const profile = await getPlayerProfileById(id);
+  if (!profile) {
+    return c.json({ error: "Player not found", id }, 404);
+  }
+  const payload = PlayerProfileResponseSchema.parse(profile);
+  return c.json(payload);
+});
+
+app.get("/api/teams/:id", async (c) => {
+  const id = c.req.param("id").trim();
+  if (id.length === 0) {
+    return c.json({ error: "Invalid team id" }, 400);
+  }
+  const profile = await getTeamProfileById(id);
+  if (!profile) {
+    return c.json({ error: "Team not found", id }, 404);
+  }
+  const payload = TeamProfileResponseSchema.parse(profile);
+  return c.json(payload);
+});
+
+app.get("/api/entities/search", async (c) => {
+  const q = c.req.query("q") ?? "";
+  const limitRaw = c.req.query("limit");
+  const parsedLimit = limitRaw !== undefined ? Number.parseInt(limitRaw, 10) : 12;
+  const limit = Number.isNaN(parsedLimit) ? 12 : parsedLimit;
+
+  const result = await searchPelEntities(q, limit);
+  const payload = EntitySearchResultSchema.parse(result);
+  return c.json(payload);
+});
+
+app.onError((err, c) => {
+  console.error("[pel-agent-server] Unhandled error:", err);
+  return c.json({ error: "Internal server error" }, 500);
 });
 
 const isMainModule =

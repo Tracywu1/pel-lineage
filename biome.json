@@ -16,6 +16,7 @@
       "!**/scripts/.cache",
       "!**/scripts/probe-report.md",
       "!**/scripts/ingest-report.md",
+      "!**/scripts/logo-manifest.md",
       "!**/packages/db/drizzle",
       "!**/pnpm-lock.yaml"
     ]

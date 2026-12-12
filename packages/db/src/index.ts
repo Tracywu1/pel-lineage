@@ -1,5 +1,11 @@
 export { closeDb, db, getDatabaseUrl, getDb, getPool } from "./client.js";
 export {
+  getPlayerProfileById,
+  getTeamProfileById,
+  getTransferGraphData,
+  searchPelEntities,
+} from "./queries.js";
+export {
   DB_EMBEDDING_DIMENSION,
   type EsportsDoc,
   esportsDocs,

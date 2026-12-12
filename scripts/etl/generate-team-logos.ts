@@ -1,7 +1,16 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PEL_FRANCHISES, type PelFranchiseConfig } from "./pel-franchises.js";
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function escapeXml(input: string): string {
   return input
@@ -53,8 +62,10 @@ export async function generateAllTeamLogos(repoRoot: string): Promise<string[]> 
   const writtenFiles: string[] = [];
   for (const franchise of PEL_FRANCHISES) {
     const filePath = path.join(outputDir, `${franchise.id}.svg`);
-    const svg = buildTeamLogoSvg(franchise);
-    await writeFile(filePath, svg, "utf-8");
+    if (!(await fileExists(filePath))) {
+      const svg = buildTeamLogoSvg(franchise);
+      await writeFile(filePath, svg, "utf-8");
+    }
     writtenFiles.push(filePath);
   }
 
