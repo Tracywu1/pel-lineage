@@ -16,6 +16,10 @@ import {
   parseSeasonSortKey,
   type SeasonTeammatesGroup,
   type TeamChampionshipItem,
+  type TeammateGraphEdge,
+  type TeammateGraphNode,
+  type TeammateGraphResponse,
+  type TeammateSharedStint,
   type TeamProfileResponse,
   type TeamRosterMember,
   type TeamTransferItem,
@@ -750,5 +754,260 @@ export async function searchPelEntities(
   return {
     query,
     items: scoredItems.slice(0, limit).map((entry) => entry.item),
+  };
+}
+
+/**
+ * 5. Undirected teammate co-stint graph derived from season_rosters (role = 'player' only).
+ * Retains players with at least 1 co-stint edge so force-directed layouts remain compact & connected.
+ */
+export async function getTeammateGraphData(): Promise<TeammateGraphResponse> {
+  const [franchiseRows, identityRows, playerRows, aliasRows, playerRosterRows, topBidTransferRows] =
+    await Promise.all([
+      db.select().from(franchises),
+      db.select().from(teamIdentities),
+      db.select().from(players),
+      db.select().from(playerAliases),
+      db.select().from(seasonRosters).where(eq(seasonRosters.role, "player")),
+      db
+        .select({ playerId: transfers.playerId })
+        .from(transfers)
+        .where(eq(transfers.isTopBid, true)),
+    ]);
+
+  const homeCityMap = deriveLatestHomeCityMap(identityRows);
+  const sortedFranchises = [...franchiseRows].sort(compareFranchises);
+  const franchiseSummaryList: FranchiseSummary[] = sortedFranchises.map((row) =>
+    toFranchiseSummary(row, homeCityMap),
+  );
+  const franchiseById = new Map<string, FranchiseSummary>(
+    franchiseSummaryList.map((f) => [f.id, f]),
+  );
+
+  const playerById = new Map(playerRows.map((p) => [p.id, p]));
+
+  const aliasesByPlayer = new Map<string, string[]>();
+  for (const row of aliasRows) {
+    const list = aliasesByPlayer.get(row.playerId) ?? [];
+    if (!list.includes(row.alias)) {
+      list.push(row.alias);
+    }
+    aliasesByPlayer.set(row.playerId, list);
+  }
+
+  const topBidCountByPlayer = new Map<string, number>();
+  for (const row of topBidTransferRows) {
+    topBidCountByPlayer.set(row.playerId, (topBidCountByPlayer.get(row.playerId) ?? 0) + 1);
+  }
+
+  // Group player rosters by (franchiseId, seasonCode) and track per-player season & franchise history
+  const rosterGroups = new Map<
+    string,
+    { franchiseId: string; seasonCode: string; playerIds: Set<string> }
+  >();
+  const playerSeasonSet = new Map<string, Set<string>>();
+  const playerFranchiseSeasons = new Map<string, Map<string, string[]>>();
+
+  for (const row of playerRosterRows) {
+    if (!playerById.has(row.playerId) || !franchiseById.has(row.franchiseId)) {
+      continue;
+    }
+
+    const groupKey = `${row.franchiseId}::${row.seasonCode}`;
+    let group = rosterGroups.get(groupKey);
+    if (!group) {
+      group = {
+        franchiseId: row.franchiseId,
+        seasonCode: row.seasonCode,
+        playerIds: new Set<string>(),
+      };
+      rosterGroups.set(groupKey, group);
+    }
+    group.playerIds.add(row.playerId);
+
+    let seasonSet = playerSeasonSet.get(row.playerId);
+    if (!seasonSet) {
+      seasonSet = new Set<string>();
+      playerSeasonSet.set(row.playerId, seasonSet);
+    }
+    seasonSet.add(row.seasonCode);
+
+    let byFranchise = playerFranchiseSeasons.get(row.playerId);
+    if (!byFranchise) {
+      byFranchise = new Map<string, string[]>();
+      playerFranchiseSeasons.set(row.playerId, byFranchise);
+    }
+    const fSeasons = byFranchise.get(row.franchiseId) ?? [];
+    if (!fSeasons.includes(row.seasonCode)) {
+      fSeasons.push(row.seasonCode);
+    }
+    byFranchise.set(row.franchiseId, fSeasons);
+  }
+
+  // Derive undirected co-stint edges merged across seasons & franchises
+  const edgeAccumulator = new Map<
+    string,
+    {
+      source: string;
+      target: string;
+      stints: Map<string, TeammateSharedStint>;
+    }
+  >();
+
+  for (const group of rosterGroups.values()) {
+    const memberIds = [...group.playerIds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    if (memberIds.length < 2) {
+      continue;
+    }
+    const franchise = franchiseById.get(group.franchiseId);
+    if (!franchise) {
+      continue;
+    }
+
+    const stintKey = `${group.franchiseId}::${group.seasonCode}`;
+    for (let i = 0; i < memberIds.length; i += 1) {
+      const source = memberIds[i];
+      if (!source) {
+        continue;
+      }
+      for (let j = i + 1; j < memberIds.length; j += 1) {
+        const target = memberIds[j];
+        if (!target) {
+          continue;
+        }
+        const edgeId = `${source}__${target}`;
+        let acc = edgeAccumulator.get(edgeId);
+        if (!acc) {
+          acc = {
+            source,
+            target,
+            stints: new Map<string, TeammateSharedStint>(),
+          };
+          edgeAccumulator.set(edgeId, acc);
+        }
+        if (!acc.stints.has(stintKey)) {
+          acc.stints.set(stintKey, {
+            franchiseId: group.franchiseId,
+            franchiseCode: franchise.canonicalCode,
+            seasonCode: group.seasonCode,
+          });
+        }
+      }
+    }
+  }
+
+  const teammatesByPlayer = new Map<string, Set<string>>();
+  const edges: TeammateGraphEdge[] = [];
+
+  for (const [edgeId, acc] of edgeAccumulator.entries()) {
+    const sharedStints = [...acc.stints.values()].sort((a, b) => {
+      const seasonCmp = compareSeasonCodes(a.seasonCode, b.seasonCode);
+      return seasonCmp !== 0 ? seasonCmp : a.franchiseCode.localeCompare(b.franchiseCode);
+    });
+    if (sharedStints.length === 0) {
+      continue;
+    }
+
+    let sourceSet = teammatesByPlayer.get(acc.source);
+    if (!sourceSet) {
+      sourceSet = new Set<string>();
+      teammatesByPlayer.set(acc.source, sourceSet);
+    }
+    sourceSet.add(acc.target);
+
+    let targetSet = teammatesByPlayer.get(acc.target);
+    if (!targetSet) {
+      targetSet = new Set<string>();
+      teammatesByPlayer.set(acc.target, targetSet);
+    }
+    targetSet.add(acc.source);
+
+    edges.push({
+      id: edgeId,
+      source: acc.source,
+      target: acc.target,
+      sharedSeasonsCount: sharedStints.length,
+      sharedStints,
+    });
+  }
+
+  edges.sort((a, b) => {
+    if (b.sharedSeasonsCount !== a.sharedSeasonsCount) {
+      return b.sharedSeasonsCount - a.sharedSeasonsCount;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+
+  // Retain only players who have >= 1 co-stint edge
+  const nodes: TeammateGraphNode[] = [];
+  for (const [playerId, teammateSet] of teammatesByPlayer.entries()) {
+    if (teammateSet.size === 0) {
+      continue;
+    }
+    const p = playerById.get(playerId);
+    if (!p) {
+      continue;
+    }
+
+    // Derive primaryFranchiseId: franchise with most player-role seasons (tie-break: latest season -> current -> canonical order)
+    let primaryFranchiseId: string | null = p.currentFranchiseId ?? null;
+    const byFranchise = playerFranchiseSeasons.get(playerId);
+    if (byFranchise && byFranchise.size > 0) {
+      let bestFranchiseId: string | null = null;
+      let bestCount = -1;
+      let bestLatestSeason = "";
+
+      for (const [fId, fSeasons] of byFranchise.entries()) {
+        const sortedFSeasons = [...fSeasons].sort(compareSeasonCodes);
+        const latest = sortedFSeasons[sortedFSeasons.length - 1] ?? "";
+        const count = sortedFSeasons.length;
+        if (
+          count > bestCount ||
+          (count === bestCount && compareSeasonCodes(latest, bestLatestSeason) > 0) ||
+          (count === bestCount &&
+            latest === bestLatestSeason &&
+            fId === p.currentFranchiseId &&
+            bestFranchiseId !== p.currentFranchiseId)
+        ) {
+          bestCount = count;
+          bestLatestSeason = latest;
+          bestFranchiseId = fId;
+        }
+      }
+      primaryFranchiseId = bestFranchiseId ?? primaryFranchiseId;
+    }
+
+    const rawAliases = aliasesByPlayer.get(playerId) ?? [];
+    const dedupAliases = rawAliases.filter(
+      (a) => a.toLowerCase() !== p.currentHandle.toLowerCase(),
+    );
+
+    nodes.push({
+      id: p.id,
+      handle: p.currentHandle,
+      realNameZh: p.realNameZh ?? null,
+      aliases: dedupAliases,
+      currentFranchiseId: p.currentFranchiseId ?? null,
+      primaryFranchiseId,
+      seasonCount: playerSeasonSet.get(playerId)?.size ?? 0,
+      teammateCount: teammateSet.size,
+      topBidCount: topBidCountByPlayer.get(playerId) ?? 0,
+    });
+  }
+
+  nodes.sort((a, b) => {
+    if (b.teammateCount !== a.teammateCount) {
+      return b.teammateCount - a.teammateCount;
+    }
+    if (b.topBidCount !== a.topBidCount) {
+      return b.topBidCount - a.topBidCount;
+    }
+    return a.handle.localeCompare(b.handle);
+  });
+
+  return {
+    nodes,
+    edges,
+    franchises: franchiseSummaryList,
   };
 }

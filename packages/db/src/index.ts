@@ -1,6 +1,7 @@
 export { closeDb, db, getDatabaseUrl, getDb, getPool } from "./client.js";
 export {
   getPlayerProfileById,
+  getTeammateGraphData,
   getTeamProfileById,
   getTransferGraphData,
   searchPelEntities,

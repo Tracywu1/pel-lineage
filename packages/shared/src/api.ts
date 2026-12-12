@@ -281,6 +281,57 @@ export const EntitySearchResultSchema = z.object({
 export type EntitySearchResult = z.infer<typeof EntitySearchResultSchema>;
 
 /**
+ * 5. GET /api/graph/teammates & GET /api/graph/teammates/path
+ */
+export const TeammateSharedStintSchema = z.object({
+  franchiseId: z.string(),
+  franchiseCode: z.string(),
+  seasonCode: z.string(),
+});
+export type TeammateSharedStint = z.infer<typeof TeammateSharedStintSchema>;
+
+export const TeammateGraphNodeSchema = z.object({
+  id: z.string(),
+  handle: z.string(),
+  realNameZh: z.string().nullable(),
+  aliases: z.array(z.string()),
+  currentFranchiseId: z.string().nullable(),
+  primaryFranchiseId: z.string().nullable(),
+  seasonCount: z.number().int().nonnegative(),
+  teammateCount: z.number().int().nonnegative(),
+  topBidCount: z.number().int().nonnegative(),
+});
+export type TeammateGraphNode = z.infer<typeof TeammateGraphNodeSchema>;
+
+export const TeammateGraphEdgeSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  target: z.string(),
+  sharedSeasonsCount: z.number().int().positive(),
+  sharedStints: z.array(TeammateSharedStintSchema),
+});
+export type TeammateGraphEdge = z.infer<typeof TeammateGraphEdgeSchema>;
+
+export const TeammateGraphResponseSchema = z.object({
+  nodes: z.array(TeammateGraphNodeSchema),
+  edges: z.array(TeammateGraphEdgeSchema),
+  franchises: z.array(FranchiseSummarySchema),
+});
+export type TeammateGraphResponse = z.infer<typeof TeammateGraphResponseSchema>;
+
+export const TeammateShortestPathResponseSchema = z.object({
+  sourcePlayerId: z.string(),
+  targetPlayerId: z.string(),
+  found: z.boolean(),
+  degrees: z.number().int(),
+  totalSharedSeasons: z.number().int().nonnegative(),
+  nodeIds: z.array(z.string()),
+  nodes: z.array(TeammateGraphNodeSchema),
+  edges: z.array(TeammateGraphEdgeSchema),
+});
+export type TeammateShortestPathResponse = z.infer<typeof TeammateShortestPathResponseSchema>;
+
+/**
  * CanvasActionSchema — shared protocol for Canvas2D focus/filter actions
  * (used by Cmd+K entity jump in Ticket #03 and AI historian actions in Ticket #05).
  */

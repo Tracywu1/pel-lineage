@@ -13,6 +13,8 @@ import {
   type GraphPlayer,
   type GraphTransfer,
   PEL_TOKENS,
+  type TeammateGraphResponse,
+  TeammateGraphResponseSchema,
   type TransferGraphResponse,
   TransferGraphResponseSchema,
 } from "@pel/shared";
@@ -23,6 +25,7 @@ import { ArenaMinimap } from "./arena-minimap";
 import { EntityCommandBar } from "./entity-command-bar";
 import { FocusDetailCard } from "./focus-detail-card";
 import { TeamSwimlaneRail } from "./team-swimlane-rail";
+import { TeammateArenaView } from "./teammate-arena-view";
 import { TransferHoverTooltip } from "./transfer-hover-tooltip";
 
 interface HoverState {
@@ -36,10 +39,23 @@ export function TransferArenaClient() {
   const rendererRef = useRef<TimelineCanvasRenderer | null>(null);
   const initialFocusAppliedRef = useRef(false);
   const pendingFocusRef = useRef<{ kind: "player" | "franchise"; id: string } | null>(null);
+  const hasFittedOnceRef = useRef(false);
 
+  // Cached transfer graph dataset
   const [graph, setGraph] = useState<TransferGraphResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Lazily fetched & cached teammate graph dataset
+  const [teammateGraph, setTeammateGraph] = useState<TeammateGraphResponse | null>(null);
+  const [teammateLoading, setTeammateLoading] = useState(false);
+  const [teammateError, setTeammateError] = useState<string | null>(null);
+  const [teammateFocusSignal, setTeammateFocusSignal] = useState<{
+    kind: "player" | "franchise";
+    id: string;
+    nonce: number;
+  } | null>(null);
+
   const [frameMetrics, setFrameMetrics] = useState<FrameMetrics | null>(null);
   const [hoverState, setHoverState] = useState<HoverState>({ edge: null, screenPos: null });
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({
@@ -47,6 +63,7 @@ export function TransferArenaClient() {
     height: 720,
   });
 
+  const activeView = useCanvasStore((s) => s.activeView);
   const focusedPlayerId = useCanvasStore((s) => s.focusedPlayerId);
   const focusedFranchiseId = useCanvasStore((s) => s.focusedFranchiseId);
   const selectedTransferId = useCanvasStore((s) => s.selectedTransferId);
@@ -57,10 +74,12 @@ export function TransferArenaClient() {
   const minimapCollapsed = useCanvasStore((s) => s.minimapCollapsed);
   const isCommandOpen = useCanvasStore((s) => s.isCommandOpen);
 
+  const setActiveView = useCanvasStore((s) => s.setActiveView);
   const focusPlayer = useCanvasStore((s) => s.focusPlayer);
   const focusFranchise = useCanvasStore((s) => s.focusFranchise);
   const selectTransfer = useCanvasStore((s) => s.selectTransfer);
   const clearFocus = useCanvasStore((s) => s.clearFocus);
+  const clearTeammateFocus = useCanvasStore((s) => s.clearTeammateFocus);
   const setCamera = useCanvasStore((s) => s.setCamera);
   const setFilterOnlyTopBid = useCanvasStore((s) => s.setFilterOnlyTopBid);
   const setShowStaffTransfers = useCanvasStore((s) => s.setShowStaffTransfers);
@@ -68,7 +87,7 @@ export function TransferArenaClient() {
   const setMinimapCollapsed = useCanvasStore((s) => s.setMinimapCollapsed);
   const setCommandOpen = useCanvasStore((s) => s.setCommandOpen);
 
-  // 1. Fetch real PEL transfer graph from Hono API via Next.js rewrite
+  // 1a. Fetch real PEL transfer graph from Hono API via Next.js rewrite
   useEffect(() => {
     const controller = new AbortController();
     async function loadGraph() {
@@ -98,6 +117,40 @@ export function TransferArenaClient() {
     void loadGraph();
     return () => controller.abort();
   }, []);
+
+  // 1b. Lazily fetch & cache teammate relationship graph when switching to teammate view
+  useEffect(() => {
+    if (activeView !== "teammates" || teammateGraph !== null) {
+      return;
+    }
+    const controller = new AbortController();
+    async function loadTeammateGraph() {
+      setTeammateLoading(true);
+      setTeammateError(null);
+      try {
+        const res = await fetch("/api/backend/api/graph/teammates", {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error(`API 响应异常 (HTTP ${res.status})`);
+        }
+        const raw: unknown = await res.json();
+        const parsed = TeammateGraphResponseSchema.parse(raw);
+        setTeammateGraph(parsed);
+      } catch (err) {
+        if ((err as { name?: string }).name === "AbortError") {
+          return;
+        }
+        setTeammateError(
+          err instanceof Error ? err.message : "加载队友关系图谱失败，请确认 Hono API 服务已启动",
+        );
+      } finally {
+        setTeammateLoading(false);
+      }
+    }
+    void loadTeammateGraph();
+    return () => controller.abort();
+  }, [activeView, teammateGraph]);
 
   // 2. Build deterministic spatiotemporal layout (with Barycenter reordering & same-window spreading)
   const layout = useMemo(() => {
@@ -146,7 +199,7 @@ export function TransferArenaClient() {
     return map;
   }, [graph]);
 
-  // 4. Mount Canvas2D TimelineCanvasRenderer once canvas element exists
+  // 4. Mount Canvas2D TimelineCanvasRenderer only while timeline view is active
   const handleSelectTransferFromCanvas = useCallback(
     (edge: TimelineTransferEdgeLayout) => {
       selectTransfer(edge.transfer.id, edge.transfer.playerId);
@@ -167,10 +220,15 @@ export function TransferArenaClient() {
   );
 
   useEffect(() => {
+    if (activeView !== "timeline") {
+      setHoverState({ edge: null, screenPos: null });
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
     }
+    hasFittedOnceRef.current = false;
     const renderer = new TimelineCanvasRenderer({
       canvas,
       enableOptimization: true,
@@ -207,11 +265,19 @@ export function TransferArenaClient() {
       renderer.destroy();
       rendererRef.current = null;
     };
-  }, [setCamera, handleSelectTransferFromCanvas, handleHoverTransferFromCanvas, clearFocus]);
+  }, [
+    activeView,
+    setCamera,
+    handleSelectTransferFromCanvas,
+    handleHoverTransferFromCanvas,
+    clearFocus,
+  ]);
 
-  // 5. Push layout updates to renderer & handle initial fit or pending focus
-  const hasFittedOnceRef = useRef(false);
+  // 5. Push layout updates to timeline renderer & handle initial fit or pending focus
   useEffect(() => {
+    if (activeView !== "timeline") {
+      return;
+    }
     const renderer = rendererRef.current;
     if (!renderer || !layout) {
       return;
@@ -232,24 +298,34 @@ export function TransferArenaClient() {
         renderer.focusFranchise(target.id, true);
       }
     }
-  }, [layout]);
+  }, [activeView, layout]);
 
-  // 6. Sync highlight state to Canvas2D renderer
+  // 6. Sync highlight state to Timeline Canvas2D renderer
   useEffect(() => {
+    if (activeView !== "timeline") {
+      return;
+    }
     rendererRef.current?.setHighlight({
       focusedPlayerId,
       focusedFranchiseId,
       selectedTransferId,
     });
-  }, [focusedPlayerId, focusedFranchiseId, selectedTransferId]);
+  }, [activeView, focusedPlayerId, focusedFranchiseId, selectedTransferId]);
 
-  // 7. Apply URL deep-link query params (?focusPlayer= or ?focusTeam=)
+  // 7. Apply URL deep-link query params (?view=teammates, ?focusPlayer=, ?focusTeam=)
   useEffect(() => {
     if (!graph || !layout || initialFocusAppliedRef.current) {
       return;
     }
+    const viewParam = searchParams.get("view");
     const focusPlayerParam = searchParams.get("focusPlayer");
     const focusTeamParam = searchParams.get("focusTeam");
+
+    if (viewParam === "teammates") {
+      initialFocusAppliedRef.current = true;
+      setActiveView("teammates");
+      return;
+    }
 
     if (focusPlayerParam && playerById.has(focusPlayerParam)) {
       initialFocusAppliedRef.current = true;
@@ -262,22 +338,39 @@ export function TransferArenaClient() {
     } else {
       initialFocusAppliedRef.current = true;
     }
-  }, [graph, layout, searchParams, playerById, franchiseById, focusPlayer, focusFranchise]);
+  }, [
+    graph,
+    layout,
+    searchParams,
+    playerById,
+    franchiseById,
+    focusPlayer,
+    focusFranchise,
+    setActiveView,
+  ]);
 
-  // 8. Global ESC clears canvas focus when command popover is closed
+  // 8. Global ESC clears active view focus when command popover is closed
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !isCommandOpen) {
-        clearFocus();
+        if (activeView === "timeline") {
+          clearFocus();
+        } else {
+          clearTeammateFocus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isCommandOpen, clearFocus]);
+  }, [isCommandOpen, activeView, clearFocus, clearTeammateFocus]);
 
   // Focus handlers (with smooth easeOutCubic camera flights)
   const handleFocusPlayer = useCallback(
     (playerId: string) => {
+      if (activeView === "teammates") {
+        setTeammateFocusSignal({ kind: "player", id: playerId, nonce: Date.now() });
+        return;
+      }
       focusPlayer(playerId);
       const hasVisibleEdge = layout?.edges.some((edge) => edge.transfer.playerId === playerId);
       if (!hasVisibleEdge && filterOnlyTopBid) {
@@ -287,18 +380,34 @@ export function TransferArenaClient() {
       }
       rendererRef.current?.focusPlayer(playerId, true);
     },
-    [focusPlayer, layout, filterOnlyTopBid, setFilterOnlyTopBid],
+    [activeView, focusPlayer, layout, filterOnlyTopBid, setFilterOnlyTopBid],
   );
 
   const handleFocusFranchise = useCallback(
     (franchiseId: string) => {
+      if (activeView === "teammates") {
+        setTeammateFocusSignal({ kind: "franchise", id: franchiseId, nonce: Date.now() });
+        return;
+      }
       const willClear = focusedFranchiseId === franchiseId && focusedPlayerId === null;
       focusFranchise(franchiseId);
       if (!willClear) {
         rendererRef.current?.focusFranchise(franchiseId, true);
       }
     },
-    [focusFranchise, focusedFranchiseId, focusedPlayerId],
+    [activeView, focusFranchise, focusedFranchiseId, focusedPlayerId],
+  );
+
+  const handleSwitchToTimelineFocusPlayer = useCallback(
+    (playerId: string) => {
+      focusPlayer(playerId);
+      if (filterOnlyTopBid) {
+        setFilterOnlyTopBid(false);
+      }
+      pendingFocusRef.current = { kind: "player", id: playerId };
+      setActiveView("timeline");
+    },
+    [focusPlayer, filterOnlyTopBid, setFilterOnlyTopBid, setActiveView],
   );
 
   const handleNavigateFromMinimap = useCallback((nextCamera: CameraState, animated: boolean) => {
@@ -416,212 +525,237 @@ export function TransferArenaClient() {
         +
       </span>
 
-      {/* Layer 1: Full-viewport Canvas2D Transfer Graph */}
-      <canvas
-        ref={canvasRef}
-        aria-label="PEL 时空转会谱系画布"
-        className="block h-full w-full touch-none"
-      />
-
-      {/* Layer 2: Left DOM Full-Color 20x20 Crest Swimlane Rail (Chamfer surface #2) */}
-      {layout && (
-        <TeamSwimlaneRail
-          lanes={layout.lanes}
-          camera={camera}
-          hasActiveFocus={hasActiveFocus}
-          relatedFranchiseIds={relatedFranchiseIds}
-          focusedFranchiseId={focusedFranchiseId}
-          onFocusFranchise={handleFocusFranchise}
-        />
-      )}
-
-      {/* Layer 3: Top Center Mode Switcher (Chamfer surface #1) & Lightweight Filter Pills */}
-      <header className="pointer-events-none absolute top-12 right-4 left-4 z-20 flex items-center justify-center gap-3">
+      {/* Top Center Mode Switcher (Chamfer surface #1) & View-Specific Lightweight Controls */}
+      <header
+        className={`pointer-events-none absolute right-4 left-4 z-20 flex items-center justify-center gap-3 ${
+          activeView === "timeline" ? "top-12" : "top-3"
+        }`}
+      >
         <div className="pointer-events-auto chamfer-sm chamfer-focus-strong">
           <div className="chamfer-sm-inner flex items-center gap-1 px-1.5 py-1 text-xs font-semibold">
             <button
               type="button"
-              className="cursor-default bg-ink px-2.5 py-1 text-surface"
-              aria-current="page"
+              onClick={() => setActiveView("timeline")}
+              aria-current={activeView === "timeline" ? "page" : undefined}
+              className={`cursor-pointer px-2.5 py-1 transition-colors ${
+                activeView === "timeline"
+                  ? "bg-ink text-surface"
+                  : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
+              }`}
             >
               时空转会轨道
             </button>
             <button
               type="button"
-              disabled
-              title="工单 #04B 上线"
-              className="flex cursor-not-allowed items-center gap-1.5 px-2.5 py-1 text-ink-muted/80"
+              onClick={() => setActiveView("teammates")}
+              aria-current={activeView === "teammates" ? "page" : undefined}
+              className={`cursor-pointer px-2.5 py-1 transition-colors ${
+                activeView === "teammates"
+                  ? "bg-ink text-surface"
+                  : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
+              }`}
             >
-              <span>队友关系图谱</span>
-              <span className="bg-surface-muted px-1 py-0.5 font-mono text-[9px] font-medium text-ink-muted">
-                工单 #04B
-              </span>
+              队友关系图谱
             </button>
           </div>
         </div>
 
-        <div className="pointer-events-auto hidden items-center gap-1.5 sm:flex">
-          <button
-            type="button"
-            onClick={() => setFilterOnlyTopBid(!filterOnlyTopBid)}
-            aria-pressed={filterOnlyTopBid}
-            className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors ${
-              filterOnlyTopBid
-                ? "border-border-strong bg-surface-elevated text-ink"
-                : "border-border-default bg-surface/90 text-ink-secondary hover:border-border-strong"
-            }`}
-          >
-            <span
-              className="inline-block h-2 w-2 rounded-full"
-              style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
-            />
-            <span>仅看标王</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowStaffTransfers(!showStaffTransfers)}
-            aria-pressed={showStaffTransfers}
-            className={`cursor-pointer border px-2.5 py-1 text-xs font-medium transition-colors ${
-              showStaffTransfers
-                ? "border-border-strong bg-surface-elevated text-ink"
-                : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
-            }`}
-          >
-            {showStaffTransfers ? "已含教练/状态" : "仅看选手转会"}
-          </button>
-
-          {laneOpt && (
+        {activeView === "timeline" && (
+          <div className="pointer-events-auto hidden items-center gap-1.5 sm:flex">
             <button
               type="button"
-              onClick={() => setOptimizeLaneOrder(!optimizeLaneOrder)}
-              aria-pressed={optimizeLaneOrder}
-              title={`Barycenter 泳道重排：原始交叉 ${laneOpt.originalCrossings} → 优化交叉 ${laneOpt.optimizedCrossings}（下降 ${laneOpt.reductionPercent.toFixed(1)}%）`}
-              className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors tabular-nums ${
-                optimizeLaneOrder
+              onClick={() => setFilterOnlyTopBid(!filterOnlyTopBid)}
+              aria-pressed={filterOnlyTopBid}
+              className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                filterOnlyTopBid
+                  ? "border-border-strong bg-surface-elevated text-ink"
+                  : "border-border-default bg-surface/90 text-ink-secondary hover:border-border-strong"
+              }`}
+            >
+              <span
+                className="inline-block h-2 w-2 rounded-full"
+                style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
+              />
+              <span>仅看标王</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowStaffTransfers(!showStaffTransfers)}
+              aria-pressed={showStaffTransfers}
+              className={`cursor-pointer border px-2.5 py-1 text-xs font-medium transition-colors ${
+                showStaffTransfers
                   ? "border-border-strong bg-surface-elevated text-ink"
                   : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
               }`}
             >
-              <span>优化排序 (交叉 -{crossingReductionRounded}%)</span>
-              <span className="font-mono text-[10px] font-medium text-ink-muted">
-                {activeCrossings}
-              </span>
+              {showStaffTransfers ? "已含教练/状态" : "仅看选手转会"}
             </button>
-          )}
-        </div>
+
+            {laneOpt && (
+              <button
+                type="button"
+                onClick={() => setOptimizeLaneOrder(!optimizeLaneOrder)}
+                aria-pressed={optimizeLaneOrder}
+                title={`Barycenter 泳道重排：原始交叉 ${laneOpt.originalCrossings} → 优化交叉 ${laneOpt.optimizedCrossings}（下降 ${laneOpt.reductionPercent.toFixed(1)}%）`}
+                className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors tabular-nums ${
+                  optimizeLaneOrder
+                    ? "border-border-strong bg-surface-elevated text-ink"
+                    : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
+                }`}
+              >
+                <span>优化排序 (交叉 -{crossingReductionRounded}%)</span>
+                <span className="font-mono text-[10px] font-medium text-ink-muted">
+                  {activeCrossings}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
-      {/* Layer 4: On-Demand Top-Right 45° Chamfer Detail Card (Chamfer surface #3) */}
-      <FocusDetailCard
-        focusedPlayer={focusedPlayer}
-        focusedFranchise={focusedFranchise}
-        selectedTransfer={selectedTransfer}
-        playerTransfers={playerTransfers}
-        franchiseById={franchiseById}
-        franchiseTransferCount={franchiseStats.transfers}
-        franchiseTopBidCount={franchiseStats.topBids}
-        franchiseChampionshipCount={franchiseStats.championships}
-        onSelectTransfer={selectTransfer}
-        onClearFocus={clearFocus}
-      />
+      {/* Active View Body (mutually exclusive mount cleanly releases inactive RAF & Worker) */}
+      {activeView === "timeline" ? (
+        <>
+          {/* Layer 1: Full-viewport Canvas2D Transfer Graph */}
+          <canvas
+            ref={canvasRef}
+            aria-label="PEL 时空转会谱系画布"
+            className="block h-full w-full touch-none"
+          />
 
-      {/* Layer 4b: Lightweight Hover Follow Tooltip */}
-      <TransferHoverTooltip
-        edge={hoverState.edge}
-        screenPos={hoverState.screenPos}
-        viewportWidth={viewportSize.width}
-        viewportHeight={viewportSize.height}
-        franchiseById={franchiseById}
-      />
+          {/* Layer 2: Left DOM Full-Color 20x20 Crest Swimlane Rail (Chamfer surface #2) */}
+          {layout && (
+            <TeamSwimlaneRail
+              lanes={layout.lanes}
+              camera={camera}
+              hasActiveFocus={hasActiveFocus}
+              relatedFranchiseIds={relatedFranchiseIds}
+              focusedFranchiseId={focusedFranchiseId}
+              onFocusFranchise={handleFocusFranchise}
+            />
+          )}
 
-      {/* Layer 5: Bottom-Left Collapsible Minimap, Zoom Capsule & Restrained Telemetry */}
-      <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col items-start gap-2">
-        {layout && (
-          <ArenaMinimap
-            layout={layout}
-            camera={camera}
+          {/* Layer 4: On-Demand Top-Right 45° Chamfer Detail Card (Chamfer surface #3) */}
+          <FocusDetailCard
+            focusedPlayer={focusedPlayer}
+            focusedFranchise={focusedFranchise}
+            selectedTransfer={selectedTransfer}
+            playerTransfers={playerTransfers}
+            franchiseById={franchiseById}
+            franchiseTransferCount={franchiseStats.transfers}
+            franchiseTopBidCount={franchiseStats.topBids}
+            franchiseChampionshipCount={franchiseStats.championships}
+            onSelectTransfer={selectTransfer}
+            onClearFocus={clearFocus}
+          />
+
+          {/* Layer 4b: Lightweight Hover Follow Tooltip */}
+          <TransferHoverTooltip
+            edge={hoverState.edge}
+            screenPos={hoverState.screenPos}
             viewportWidth={viewportSize.width}
             viewportHeight={viewportSize.height}
-            hasActiveFocus={hasActiveFocus}
-            focusedPlayerId={focusedPlayerId}
-            relatedFranchiseIds={relatedFranchiseIds}
-            collapsed={minimapCollapsed}
-            onToggleCollapse={() => setMinimapCollapsed(!minimapCollapsed)}
-            onNavigateCamera={handleNavigateFromMinimap}
+            franchiseById={franchiseById}
           />
-        )}
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center border border-border-default bg-surface-elevated/95 font-mono text-xs shadow-xs backdrop-blur-xs">
-            <button
-              type="button"
-              onClick={() => rendererRef.current?.zoomBy(0.82)}
-              aria-label="缩小画布"
-              className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
-            >
-              −
-            </button>
-            <span className="min-w-[52px] border-x border-border-subtle px-2 py-1.5 text-center font-semibold text-ink tabular-nums">
-              {zoomPercent}%
-            </span>
-            <button
-              type="button"
-              onClick={() => rendererRef.current?.zoomBy(1.22)}
-              aria-label="放大画布"
-              className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => rendererRef.current?.fitAll(true)}
-              aria-label="重置视角"
-              className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
-            >
-              Fit
-            </button>
+          {/* Layer 5: Bottom-Left Collapsible Minimap, Zoom Capsule & Restrained Telemetry */}
+          <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col items-start gap-2">
+            {layout && (
+              <ArenaMinimap
+                layout={layout}
+                camera={camera}
+                viewportWidth={viewportSize.width}
+                viewportHeight={viewportSize.height}
+                hasActiveFocus={hasActiveFocus}
+                focusedPlayerId={focusedPlayerId}
+                relatedFranchiseIds={relatedFranchiseIds}
+                collapsed={minimapCollapsed}
+                onToggleCollapse={() => setMinimapCollapsed(!minimapCollapsed)}
+                onNavigateCamera={handleNavigateFromMinimap}
+              />
+            )}
+
+            <div className="flex items-center gap-2">
+              <div className="flex items-center border border-border-default bg-surface-elevated/95 font-mono text-xs shadow-xs backdrop-blur-xs">
+                <button
+                  type="button"
+                  onClick={() => rendererRef.current?.zoomBy(0.82)}
+                  aria-label="缩小画布"
+                  className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
+                >
+                  −
+                </button>
+                <span className="min-w-[52px] border-x border-border-subtle px-2 py-1.5 text-center font-semibold text-ink tabular-nums">
+                  {zoomPercent}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => rendererRef.current?.zoomBy(1.22)}
+                  aria-label="放大画布"
+                  className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => rendererRef.current?.fitAll(true)}
+                  aria-label="重置视角"
+                  className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
+                >
+                  Fit
+                </button>
+              </div>
+
+              {frameMetrics && (
+                <div className="hidden border border-border-subtle bg-surface/85 px-2 py-1 font-mono text-[10px] text-ink-muted tabular-nums lg:block">
+                  {frameMetrics.visibleEdges}/{frameMetrics.totalEdges} EDGES · LOD{" "}
+                  {frameMetrics.lodLevel} · {frameMetrics.frameTimeMs.toFixed(1)}ms
+                </div>
+              )}
+            </div>
           </div>
 
-          {frameMetrics && (
-            <div className="hidden border border-border-subtle bg-surface/85 px-2 py-1 font-mono text-[10px] text-ink-muted tabular-nums lg:block">
-              {frameMetrics.visibleEdges}/{frameMetrics.totalEdges} EDGES · LOD{" "}
-              {frameMetrics.lodLevel} · {frameMetrics.frameTimeMs.toFixed(1)}ms
+          {/* Loading / Error State Overlay (Timeline) */}
+          {loading && (
+            <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-canvas/75">
+              <div className="border border-border-default bg-surface-elevated px-5 py-3 font-mono text-xs font-medium text-ink">
+                正在载入 PEL 2021–2026 真实转会谱系数据...
+              </div>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Layer 6: Bottom-Center Cmd+K Real Entity Quick Search Bar */}
+          {!loading && errorMessage && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-canvas/85 p-6">
+              <div className="max-w-md border border-border-strong bg-surface-elevated p-5">
+                <div className="font-mono text-[11px] font-bold tracking-wider text-accent-danger uppercase">
+                  DATA FETCH FAILED
+                </div>
+                <p className="mt-2 text-sm text-ink">{errorMessage}</p>
+                <p className="mt-1 font-mono text-xs text-ink-muted">
+                  Endpoint: /api/backend/api/graph/transfers
+                </p>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <TeammateArenaView
+          graph={teammateGraph}
+          loading={teammateLoading}
+          errorMessage={teammateError}
+          focusCommandSignal={teammateFocusSignal}
+          onSwitchToTimelineFocusPlayer={handleSwitchToTimelineFocusPlayer}
+        />
+      )}
+
+      {/* Persistent Bottom-Center Cmd+K Real Entity Quick Search Bar (works across both views) */}
       <EntityCommandBar
         open={isCommandOpen}
         onOpenChange={setCommandOpen}
         onSelectPlayer={handleFocusPlayer}
         onSelectFranchise={handleFocusFranchise}
       />
-
-      {/* Loading / Error State Overlay */}
-      {loading && (
-        <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-canvas/75">
-          <div className="border border-border-default bg-surface-elevated px-5 py-3 font-mono text-xs font-medium text-ink">
-            正在载入 PEL 2021–2026 真实转会谱系数据...
-          </div>
-        </div>
-      )}
-
-      {!loading && errorMessage && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-canvas/85 p-6">
-          <div className="max-w-md border border-border-strong bg-surface-elevated p-5">
-            <div className="font-mono text-[11px] font-bold tracking-wider text-accent-danger uppercase">
-              DATA FETCH FAILED
-            </div>
-            <p className="mt-2 text-sm text-ink">{errorMessage}</p>
-            <p className="mt-1 font-mono text-xs text-ink-muted">
-              Endpoint: /api/backend/api/graph/transfers
-            </p>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

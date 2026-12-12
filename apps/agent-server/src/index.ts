@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import {
   getPlayerProfileById,
+  getTeammateGraphData,
   getTeamProfileById,
   getTransferGraphData,
   searchPelEntities,
@@ -8,12 +9,15 @@ import {
 import {
   EntitySearchResultSchema,
   PlayerProfileResponseSchema,
+  TeammateGraphResponseSchema,
+  TeammateShortestPathResponseSchema,
   TeamProfileResponseSchema,
   TransferGraphResponseSchema,
 } from "@pel/shared";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
+import { findShortestTeammatePathFromDb } from "./teammate-service.js";
 
 const HealthResponseSchema = z.object({
   status: z.literal("ok"),
@@ -50,6 +54,23 @@ app.get("/health", (c) => {
 app.get("/api/graph/transfers", async (c) => {
   const data = await getTransferGraphData();
   const payload = TransferGraphResponseSchema.parse(data);
+  return c.json(payload);
+});
+
+app.get("/api/graph/teammates", async (c) => {
+  const data = await getTeammateGraphData();
+  const payload = TeammateGraphResponseSchema.parse(data);
+  return c.json(payload);
+});
+
+app.get("/api/graph/teammates/path", async (c) => {
+  const source = (c.req.query("source") ?? "").trim();
+  const target = (c.req.query("target") ?? "").trim();
+  if (source.length === 0 || target.length === 0) {
+    return c.json({ error: "Both source and target player IDs are required" }, 400);
+  }
+  const result = await findShortestTeammatePathFromDb(source, target);
+  const payload = TeammateShortestPathResponseSchema.parse(result);
   return c.json(payload);
 });
 
