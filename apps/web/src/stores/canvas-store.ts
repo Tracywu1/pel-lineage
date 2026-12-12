@@ -8,6 +8,8 @@ export interface CanvasStoreState {
   camera: CameraState;
   filterOnlyTopBid: boolean;
   showStaffTransfers: boolean;
+  optimizeLaneOrder: boolean;
+  minimapCollapsed: boolean;
   isCommandOpen: boolean;
 
   focusPlayer: (playerId: string) => void;
@@ -17,6 +19,8 @@ export interface CanvasStoreState {
   setCamera: (camera: CameraState) => void;
   setFilterOnlyTopBid: (value: boolean) => void;
   setShowStaffTransfers: (value: boolean) => void;
+  setOptimizeLaneOrder: (value: boolean) => void;
+  setMinimapCollapsed: (value: boolean) => void;
   setCommandOpen: (open: boolean) => void;
 }
 
@@ -27,6 +31,8 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
   camera: { x: 0, y: 0, zoom: 1 },
   filterOnlyTopBid: false,
   showStaffTransfers: false,
+  optimizeLaneOrder: true,
+  minimapCollapsed: false,
   isCommandOpen: false,
 
   focusPlayer: (playerId) =>
@@ -71,6 +77,10 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
   setFilterOnlyTopBid: (filterOnlyTopBid) => set({ filterOnlyTopBid }),
 
   setShowStaffTransfers: (showStaffTransfers) => set({ showStaffTransfers }),
+
+  setOptimizeLaneOrder: (optimizeLaneOrder) => set({ optimizeLaneOrder }),
+
+  setMinimapCollapsed: (minimapCollapsed) => set({ minimapCollapsed }),
 
   setCommandOpen: (isCommandOpen) => set({ isCommandOpen }),
 }));

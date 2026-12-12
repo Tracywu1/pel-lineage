@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Camera2D } from "./camera.js";
+import { Camera2D, easeOutCubic } from "./camera.js";
 
 describe("Camera2D", () => {
   it("preserves world <-> screen roundtrip coordinate precision across pan and zoom states", () => {
@@ -64,24 +64,53 @@ describe("Camera2D", () => {
     const camera = new Camera2D({ minZoom: 0.35, maxZoom: 3.5 });
     const bounds = { minX: 0, minY: 0, maxX: 1000, maxY: 500 };
 
-    // Viewport 1200x700 with asymmetric padding (e.g. left swimlane rail 200px, top ruler 60px)
     const state = camera.fitBounds(bounds, 1200, 700, {
       left: 200,
       right: 100,
       top: 60,
       bottom: 40,
     });
-    // Available area: 900 x 600 -> scale limited by width: 900 / 1000 = 0.9
     expect(state.zoom).toBeCloseTo(0.9, 8);
 
     const topLeft = camera.worldToScreen(bounds.minX, bounds.minY);
     const bottomRight = camera.worldToScreen(bounds.maxX, bounds.maxY);
 
-    // Horizontally fills [200, 1100]
     expect(topLeft.x).toBeCloseTo(200, 6);
     expect(bottomRight.x).toBeCloseTo(1100, 6);
-    // Vertically centered inside [60, 660] -> height 450 -> [135, 585]
     expect(topLeft.y).toBeCloseTo(135, 6);
     expect(bottomRight.y).toBeCloseTo(585, 6);
+  });
+
+  it("animates smoothly with easeOutCubic and cancels immediately on manual pan", () => {
+    const camera = new Camera2D({ initial: { x: 0, y: 0, zoom: 1 } });
+    camera.animateTo({ x: 200, y: -100, zoom: 2 }, { durationMs: 400, startTimeMs: 1000 });
+    expect(camera.isAnimating()).toBe(true);
+
+    const half = camera.stepAnimation(1200);
+    expect(half.active).toBe(true);
+    const expectedEase = easeOutCubic(0.5);
+    expect(half.state.x).toBeCloseTo(200 * expectedEase, 6);
+    expect(half.state.y).toBeCloseTo(-100 * expectedEase, 6);
+    expect(half.state.zoom).toBeCloseTo(1 + expectedEase, 6);
+
+    const done = camera.stepAnimation(1400);
+    expect(done.active).toBe(false);
+    expect(camera.isAnimating()).toBe(false);
+    expect(done.state).toEqual({ x: 200, y: -100, zoom: 2 });
+
+    // Manual pan interrupts active animation
+    camera.animateTo({ x: 0, y: 0, zoom: 1 }, { durationMs: 400, startTimeMs: 2000 });
+    expect(camera.isAnimating()).toBe(true);
+    camera.pan(10, 5);
+    expect(camera.isAnimating()).toBe(false);
+  });
+
+  it("returns exact visible world bounds with padding for viewport culling", () => {
+    const camera = new Camera2D({ initial: { x: 100, y: 50, zoom: 2 } });
+    const bounds = camera.getVisibleWorldBounds(1000, 500, 25);
+    expect(bounds.minX).toBeCloseTo(-50 - 25, 6);
+    expect(bounds.minY).toBeCloseTo(-25 - 25, 6);
+    expect(bounds.maxX).toBeCloseTo(450 + 25, 6);
+    expect(bounds.maxY).toBeCloseTo(225 + 25, 6);
   });
 });

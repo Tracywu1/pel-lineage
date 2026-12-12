@@ -2,7 +2,9 @@
 
 import {
   buildTimelineLayout,
+  type CameraState,
   type FrameMetrics,
+  type Point2D,
   TimelineCanvasRenderer,
   type TimelineTransferEdgeLayout,
 } from "@pel/graph-engine";
@@ -17,9 +19,16 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCanvasStore } from "@/stores/canvas-store";
+import { ArenaMinimap } from "./arena-minimap";
 import { EntityCommandBar } from "./entity-command-bar";
 import { FocusDetailCard } from "./focus-detail-card";
 import { TeamSwimlaneRail } from "./team-swimlane-rail";
+import { TransferHoverTooltip } from "./transfer-hover-tooltip";
+
+interface HoverState {
+  edge: TimelineTransferEdgeLayout | null;
+  screenPos: Point2D | null;
+}
 
 export function TransferArenaClient() {
   const searchParams = useSearchParams();
@@ -32,6 +41,11 @@ export function TransferArenaClient() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [frameMetrics, setFrameMetrics] = useState<FrameMetrics | null>(null);
+  const [hoverState, setHoverState] = useState<HoverState>({ edge: null, screenPos: null });
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({
+    width: 1280,
+    height: 720,
+  });
 
   const focusedPlayerId = useCanvasStore((s) => s.focusedPlayerId);
   const focusedFranchiseId = useCanvasStore((s) => s.focusedFranchiseId);
@@ -39,6 +53,8 @@ export function TransferArenaClient() {
   const camera = useCanvasStore((s) => s.camera);
   const filterOnlyTopBid = useCanvasStore((s) => s.filterOnlyTopBid);
   const showStaffTransfers = useCanvasStore((s) => s.showStaffTransfers);
+  const optimizeLaneOrder = useCanvasStore((s) => s.optimizeLaneOrder);
+  const minimapCollapsed = useCanvasStore((s) => s.minimapCollapsed);
   const isCommandOpen = useCanvasStore((s) => s.isCommandOpen);
 
   const focusPlayer = useCanvasStore((s) => s.focusPlayer);
@@ -48,6 +64,8 @@ export function TransferArenaClient() {
   const setCamera = useCanvasStore((s) => s.setCamera);
   const setFilterOnlyTopBid = useCanvasStore((s) => s.setFilterOnlyTopBid);
   const setShowStaffTransfers = useCanvasStore((s) => s.setShowStaffTransfers);
+  const setOptimizeLaneOrder = useCanvasStore((s) => s.setOptimizeLaneOrder);
+  const setMinimapCollapsed = useCanvasStore((s) => s.setMinimapCollapsed);
   const setCommandOpen = useCanvasStore((s) => s.setCommandOpen);
 
   // 1. Fetch real PEL transfer graph from Hono API via Next.js rewrite
@@ -81,7 +99,7 @@ export function TransferArenaClient() {
     return () => controller.abort();
   }, []);
 
-  // 2. Build deterministic baseline spatiotemporal layout
+  // 2. Build deterministic spatiotemporal layout (with Barycenter reordering & same-window spreading)
   const layout = useMemo(() => {
     if (!graph) {
       return null;
@@ -89,9 +107,10 @@ export function TransferArenaClient() {
     return buildTimelineLayout(graph, {
       filterOnlyTopBid,
       showStaffTransfers,
+      optimizeLaneOrder,
       minYear: 2021,
     });
-  }, [graph, filterOnlyTopBid, showStaffTransfers]);
+  }, [graph, filterOnlyTopBid, showStaffTransfers, optimizeLaneOrder]);
 
   // 3. Fast lookup maps
   const franchiseById = useMemo(() => {
@@ -135,6 +154,18 @@ export function TransferArenaClient() {
     [selectTransfer],
   );
 
+  const handleHoverTransferFromCanvas = useCallback(
+    (edge: TimelineTransferEdgeLayout | null, screenPos: Point2D | null) => {
+      setHoverState((prev) => {
+        if (!edge && !prev.edge) {
+          return prev;
+        }
+        return { edge, screenPos };
+      });
+    },
+    [],
+  );
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -142,10 +173,12 @@ export function TransferArenaClient() {
     }
     const renderer = new TimelineCanvasRenderer({
       canvas,
+      enableOptimization: true,
       onCameraChange: (nextCam) => {
         setCamera(nextCam);
       },
       onSelectTransfer: handleSelectTransferFromCanvas,
+      onHoverTransfer: handleHoverTransferFromCanvas,
       onSelectBackground: () => {
         clearFocus();
       },
@@ -155,11 +188,26 @@ export function TransferArenaClient() {
     });
     rendererRef.current = renderer;
 
+    const syncViewport = () => {
+      const size = renderer.getViewportSize();
+      setViewportSize((prev) =>
+        prev.width === size.width && prev.height === size.height ? prev : size,
+      );
+    };
+    syncViewport();
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(syncViewport);
+      observer.observe(canvas);
+    }
+
     return () => {
+      observer?.disconnect();
       renderer.destroy();
       rendererRef.current = null;
     };
-  }, [setCamera, handleSelectTransferFromCanvas, clearFocus]);
+  }, [setCamera, handleSelectTransferFromCanvas, handleHoverTransferFromCanvas, clearFocus]);
 
   // 5. Push layout updates to renderer & handle initial fit or pending focus
   const hasFittedOnceRef = useRef(false);
@@ -179,9 +227,9 @@ export function TransferArenaClient() {
       const target = pendingFocusRef.current;
       pendingFocusRef.current = null;
       if (target.kind === "player") {
-        renderer.focusPlayer(target.id);
+        renderer.focusPlayer(target.id, true);
       } else {
-        renderer.focusFranchise(target.id);
+        renderer.focusFranchise(target.id, true);
       }
     }
   }, [layout]);
@@ -206,11 +254,11 @@ export function TransferArenaClient() {
     if (focusPlayerParam && playerById.has(focusPlayerParam)) {
       initialFocusAppliedRef.current = true;
       focusPlayer(focusPlayerParam);
-      rendererRef.current?.focusPlayer(focusPlayerParam);
+      rendererRef.current?.focusPlayer(focusPlayerParam, false);
     } else if (focusTeamParam && franchiseById.has(focusTeamParam)) {
       initialFocusAppliedRef.current = true;
       focusFranchise(focusTeamParam);
-      rendererRef.current?.focusFranchise(focusTeamParam);
+      rendererRef.current?.focusFranchise(focusTeamParam, false);
     } else {
       initialFocusAppliedRef.current = true;
     }
@@ -227,7 +275,7 @@ export function TransferArenaClient() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isCommandOpen, clearFocus]);
 
-  // Focus handlers (with smart filter relaxation if a searched player is hidden by top-bid filter)
+  // Focus handlers (with smooth easeOutCubic camera flights)
   const handleFocusPlayer = useCallback(
     (playerId: string) => {
       focusPlayer(playerId);
@@ -237,7 +285,7 @@ export function TransferArenaClient() {
         setFilterOnlyTopBid(false);
         return;
       }
-      rendererRef.current?.focusPlayer(playerId);
+      rendererRef.current?.focusPlayer(playerId, true);
     },
     [focusPlayer, layout, filterOnlyTopBid, setFilterOnlyTopBid],
   );
@@ -247,11 +295,15 @@ export function TransferArenaClient() {
       const willClear = focusedFranchiseId === franchiseId && focusedPlayerId === null;
       focusFranchise(franchiseId);
       if (!willClear) {
-        rendererRef.current?.focusFranchise(franchiseId);
+        rendererRef.current?.focusFranchise(franchiseId, true);
       }
     },
     [focusFranchise, focusedFranchiseId, focusedPlayerId],
   );
+
+  const handleNavigateFromMinimap = useCallback((nextCamera: CameraState, animated: boolean) => {
+    rendererRef.current?.panToCameraState(nextCamera, animated);
+  }, []);
 
   // Derived focus metadata for DOM swimlane noise control & detail floating card
   const hasActiveFocus =
@@ -328,6 +380,13 @@ export function TransferArenaClient() {
   }, [focusedFranchiseId, graph]);
 
   const zoomPercent = Math.round(camera.zoom * 100);
+  const laneOpt = layout?.laneOptimization ?? null;
+  const activeCrossings = laneOpt
+    ? optimizeLaneOrder
+      ? laneOpt.optimizedCrossings
+      : laneOpt.originalCrossings
+    : 0;
+  const crossingReductionRounded = laneOpt ? Math.round(laneOpt.reductionPercent) : 0;
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-canvas text-ink select-none">
@@ -390,12 +449,12 @@ export function TransferArenaClient() {
             <button
               type="button"
               disabled
-              title="工单 #04 上线"
+              title="工单 #04B 上线"
               className="flex cursor-not-allowed items-center gap-1.5 px-2.5 py-1 text-ink-muted/80"
             >
               <span>队友关系图谱</span>
               <span className="bg-surface-muted px-1 py-0.5 font-mono text-[9px] font-medium text-ink-muted">
-                工单 #04 上线
+                工单 #04B
               </span>
             </button>
           </div>
@@ -431,6 +490,25 @@ export function TransferArenaClient() {
           >
             {showStaffTransfers ? "已含教练/状态" : "仅看选手转会"}
           </button>
+
+          {laneOpt && (
+            <button
+              type="button"
+              onClick={() => setOptimizeLaneOrder(!optimizeLaneOrder)}
+              aria-pressed={optimizeLaneOrder}
+              title={`Barycenter 泳道重排：原始交叉 ${laneOpt.originalCrossings} → 优化交叉 ${laneOpt.optimizedCrossings}（下降 ${laneOpt.reductionPercent.toFixed(1)}%）`}
+              className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors tabular-nums ${
+                optimizeLaneOrder
+                  ? "border-border-strong bg-surface-elevated text-ink"
+                  : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
+              }`}
+            >
+              <span>优化排序 (交叉 -{crossingReductionRounded}%)</span>
+              <span className="font-mono text-[10px] font-medium text-ink-muted">
+                {activeCrossings}
+              </span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -448,43 +526,70 @@ export function TransferArenaClient() {
         onClearFocus={clearFocus}
       />
 
-      {/* Layer 5: Bottom-Left Zoom Capsule & Baseline Telemetry */}
-      <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-center gap-2">
-        <div className="flex items-center border border-border-default bg-surface-elevated/95 font-mono text-xs shadow-xs backdrop-blur-xs">
-          <button
-            type="button"
-            onClick={() => rendererRef.current?.zoomBy(0.82)}
-            aria-label="缩小画布"
-            className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
-          >
-            −
-          </button>
-          <span className="min-w-[52px] border-x border-border-subtle px-2 py-1.5 text-center font-semibold text-ink tabular-nums">
-            {zoomPercent}%
-          </span>
-          <button
-            type="button"
-            onClick={() => rendererRef.current?.zoomBy(1.22)}
-            aria-label="放大画布"
-            className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            onClick={() => rendererRef.current?.fitAll()}
-            aria-label="重置视角"
-            className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
-          >
-            Fit
-          </button>
-        </div>
+      {/* Layer 4b: Lightweight Hover Follow Tooltip */}
+      <TransferHoverTooltip
+        edge={hoverState.edge}
+        screenPos={hoverState.screenPos}
+        viewportWidth={viewportSize.width}
+        viewportHeight={viewportSize.height}
+        franchiseById={franchiseById}
+      />
 
-        {frameMetrics && (
-          <div className="hidden border border-border-subtle bg-surface/85 px-2 py-1 font-mono text-[10px] text-ink-muted tabular-nums lg:block">
-            {frameMetrics.edgeCount} EDGES · {frameMetrics.frameMs.toFixed(1)}ms
-          </div>
+      {/* Layer 5: Bottom-Left Collapsible Minimap, Zoom Capsule & Restrained Telemetry */}
+      <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col items-start gap-2">
+        {layout && (
+          <ArenaMinimap
+            layout={layout}
+            camera={camera}
+            viewportWidth={viewportSize.width}
+            viewportHeight={viewportSize.height}
+            hasActiveFocus={hasActiveFocus}
+            focusedPlayerId={focusedPlayerId}
+            relatedFranchiseIds={relatedFranchiseIds}
+            collapsed={minimapCollapsed}
+            onToggleCollapse={() => setMinimapCollapsed(!minimapCollapsed)}
+            onNavigateCamera={handleNavigateFromMinimap}
+          />
         )}
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center border border-border-default bg-surface-elevated/95 font-mono text-xs shadow-xs backdrop-blur-xs">
+            <button
+              type="button"
+              onClick={() => rendererRef.current?.zoomBy(0.82)}
+              aria-label="缩小画布"
+              className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
+            >
+              −
+            </button>
+            <span className="min-w-[52px] border-x border-border-subtle px-2 py-1.5 text-center font-semibold text-ink tabular-nums">
+              {zoomPercent}%
+            </span>
+            <button
+              type="button"
+              onClick={() => rendererRef.current?.zoomBy(1.22)}
+              aria-label="放大画布"
+              className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => rendererRef.current?.fitAll(true)}
+              aria-label="重置视角"
+              className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
+            >
+              Fit
+            </button>
+          </div>
+
+          {frameMetrics && (
+            <div className="hidden border border-border-subtle bg-surface/85 px-2 py-1 font-mono text-[10px] text-ink-muted tabular-nums lg:block">
+              {frameMetrics.visibleEdges}/{frameMetrics.totalEdges} EDGES · LOD{" "}
+              {frameMetrics.lodLevel} · {frameMetrics.frameTimeMs.toFixed(1)}ms
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Layer 6: Bottom-Center Cmd+K Real Entity Quick Search Bar */}
