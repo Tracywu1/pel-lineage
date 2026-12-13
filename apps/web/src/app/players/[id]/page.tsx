@@ -3,6 +3,7 @@ import { classifyNonCoreClub, formatSeasonLabel, PEL_TOKENS } from "@pel/shared"
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { ClubName } from "@/components/club-name";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
@@ -22,9 +23,11 @@ interface PlayerProfilePageProps {
   params: Promise<{ id: string }>;
 }
 
+const getCachedPlayerProfile = cache(async (id: string) => getPlayerProfileById(id));
+
 export async function generateMetadata({ params }: PlayerProfilePageProps): Promise<Metadata> {
   const { id } = await params;
-  const profile = await getPlayerProfileById(id);
+  const profile = await getCachedPlayerProfile(id);
   if (!profile) {
     return { title: "未找到选手档案 · PEL Lineage" };
   }
@@ -37,7 +40,7 @@ export async function generateMetadata({ params }: PlayerProfilePageProps): Prom
 
 export default async function PlayerProfilePage({ params }: PlayerProfilePageProps) {
   const { id } = await params;
-  const profile = await getPlayerProfileById(id);
+  const profile = await getCachedPlayerProfile(id);
   if (!profile) {
     notFound();
   }

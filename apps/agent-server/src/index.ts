@@ -51,15 +51,56 @@ app.get("/health", (c) => {
   return c.json(payload);
 });
 
-app.get("/api/graph/transfers", async (c) => {
+const GRAPH_CACHE_TTL_MS = 30_000;
+
+interface CachedEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+function createTtlCache<T>(loader: () => Promise<T>, ttlMs: number): () => Promise<T> {
+  let cached: CachedEntry<T> | null = null;
+  let inflight: Promise<T> | null = null;
+
+  return async () => {
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) {
+      return cached.value;
+    }
+    if (inflight) {
+      return inflight;
+    }
+    inflight = loader()
+      .then((value) => {
+        cached = { value, expiresAt: Date.now() + ttlMs };
+        return value;
+      })
+      .finally(() => {
+        inflight = null;
+      });
+    return inflight;
+  };
+}
+
+const getCachedTransferGraphPayload = createTtlCache(async () => {
   const data = await getTransferGraphData();
-  const payload = TransferGraphResponseSchema.parse(data);
+  return TransferGraphResponseSchema.parse(data);
+}, GRAPH_CACHE_TTL_MS);
+
+const getCachedTeammateGraphPayload = createTtlCache(async () => {
+  const data = await getTeammateGraphData();
+  return TeammateGraphResponseSchema.parse(data);
+}, GRAPH_CACHE_TTL_MS);
+
+app.get("/api/graph/transfers", async (c) => {
+  const payload = await getCachedTransferGraphPayload();
+  c.header("Cache-Control", "private, max-age=30");
   return c.json(payload);
 });
 
 app.get("/api/graph/teammates", async (c) => {
-  const data = await getTeammateGraphData();
-  const payload = TeammateGraphResponseSchema.parse(data);
+  const payload = await getCachedTeammateGraphPayload();
+  c.header("Cache-Control", "private, max-age=30");
   return c.json(payload);
 });
 

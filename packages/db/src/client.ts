@@ -4,8 +4,10 @@ import * as schema from "./schema.js";
 
 const DEFAULT_DEV_DATABASE_URL = "postgresql://pel:pel_dev_pass@localhost:5432/pel_lineage";
 
-let poolInstance: Pool | null = null;
-let dbInstance: NodePgDatabase<typeof schema> | null = null;
+const globalForPelDb = globalThis as typeof globalThis & {
+  __pelDbPool?: Pool;
+  __pelDbInstance?: NodePgDatabase<typeof schema>;
+};
 
 export function getDatabaseUrl(): string {
   const url = process.env.DATABASE_URL?.trim();
@@ -13,19 +15,19 @@ export function getDatabaseUrl(): string {
 }
 
 export function getPool(): Pool {
-  if (!poolInstance) {
-    poolInstance = new Pool({
+  if (!globalForPelDb.__pelDbPool) {
+    globalForPelDb.__pelDbPool = new Pool({
       connectionString: getDatabaseUrl(),
     });
   }
-  return poolInstance;
+  return globalForPelDb.__pelDbPool;
 }
 
 export function getDb(): NodePgDatabase<typeof schema> {
-  if (!dbInstance) {
-    dbInstance = drizzle(getPool(), { schema });
+  if (!globalForPelDb.__pelDbInstance) {
+    globalForPelDb.__pelDbInstance = drizzle(getPool(), { schema });
   }
-  return dbInstance;
+  return globalForPelDb.__pelDbInstance;
 }
 
 export const db: NodePgDatabase<typeof schema> = new Proxy({} as NodePgDatabase<typeof schema>, {
@@ -37,10 +39,10 @@ export const db: NodePgDatabase<typeof schema> = new Proxy({} as NodePgDatabase<
 });
 
 export async function closeDb(): Promise<void> {
-  if (poolInstance) {
-    const current = poolInstance;
-    poolInstance = null;
-    dbInstance = null;
+  if (globalForPelDb.__pelDbPool) {
+    const current = globalForPelDb.__pelDbPool;
+    globalForPelDb.__pelDbPool = undefined;
+    globalForPelDb.__pelDbInstance = undefined;
     await current.end();
   }
 }
