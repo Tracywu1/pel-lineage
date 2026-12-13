@@ -225,6 +225,11 @@ export function buildAndResolveEdgeLabels(
     maxY: Math.max(minSafeY + 24, viewportHeight - 58),
   };
 
+  const hasFocus =
+    highlight.focusedPlayerId !== null ||
+    highlight.focusedFranchiseId !== null ||
+    highlight.selectedTransferId !== null;
+
   for (let i = 0; i < visibleEdges.length; i += 1) {
     const edge = visibleEdges[i];
     if (!edge) {
@@ -239,19 +244,19 @@ export function buildAndResolveEdgeLabels(
     const isActive = isSelected || isHovered || isFocusedPlayer || isHoveredPlayer;
     const isTopBid = edge.transfer.isTopBid;
 
-    // LOD filtering rules
-    if (lodLevel === 0) {
-      // Macro: keep only active focused/hovered & top-bid core hints
-      if (!isActive && !isTopBid) {
+    // When a player or club is actively focused, suppress all non-active marquee/background labels
+    // so floating top-bid callouts never clutter the focused trajectory or club swimlane.
+    if (hasFocus) {
+      if (!isActive) {
         continue;
       }
-    } else if (lodLevel === 1) {
-      // Standard: keep top-bid fee labels & focused/hovered player trajectory labels
+    } else if (lodLevel === 0 || lodLevel === 1) {
+      // Unfocused Macro / Standard: keep top-bid marquee fee labels & hovered player trajectory labels
       if (!isActive && !isTopBid) {
         continue;
       }
     }
-    // LOD 2 (Detail): allow all visible transfers into priority-ordered collision resolution
+    // Unfocused LOD 2 (Detail): allow all visible transfers into priority-ordered collision resolution
 
     const midWorld = evaluateCubicBezier(edge.curve, 0.5);
     const anchorX = midWorld.x * cam.zoom + cam.x;

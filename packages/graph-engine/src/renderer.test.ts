@@ -261,5 +261,40 @@ describe("LOD resolution, fee formatting, viewport culling & label placement", (
     );
     expect(lod2Labels.length).toBe(2);
     expect(lod2Labels.some((l) => l.meta.text === "Suk ¥500万 媒报")).toBe(true);
+
+    // When focusing a club, suppress all floating marquee callouts (even in LOD 1 / LOD 2)
+    const clubFocusLabels = buildAndResolveEdgeLabels(
+      visible,
+      { x: 200, y: 0, zoom: 1.4 },
+      2,
+      {
+        focusedPlayerId: null,
+        focusedFranchiseId: "f-d",
+        selectedTransferId: null,
+        hoveredTransferId: null,
+      },
+      null,
+      1280,
+      720,
+    );
+    expect(clubFocusLabels).toHaveLength(0);
+
+    // When focusing a player (Suk), suppress unrelated marquee labels (诚c) and show only Suk's trajectory
+    const playerFocusLabels = buildAndResolveEdgeLabels(
+      visible,
+      framingCam.getState(),
+      1,
+      {
+        focusedPlayerId: "p-suk",
+        focusedFranchiseId: null,
+        selectedTransferId: null,
+        hoveredTransferId: null,
+      },
+      null,
+      1280,
+      720,
+    );
+    expect(playerFocusLabels).toHaveLength(1);
+    expect(playerFocusLabels[0]?.meta.text).toBe("Suk ¥500万 媒报");
   });
 });

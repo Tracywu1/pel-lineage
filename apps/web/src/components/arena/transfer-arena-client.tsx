@@ -37,7 +37,7 @@ export function TransferArenaClient() {
   const searchParams = useSearchParams();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<TimelineCanvasRenderer | null>(null);
-  const initialFocusAppliedRef = useRef(false);
+  const appliedSearchKeyRef = useRef<string | null>(null);
   const pendingFocusRef = useRef<{ kind: "player" | "franchise"; id: string } | null>(null);
   const hasFittedOnceRef = useRef(false);
 
@@ -77,6 +77,7 @@ export function TransferArenaClient() {
   const setActiveView = useCanvasStore((s) => s.setActiveView);
   const focusPlayer = useCanvasStore((s) => s.focusPlayer);
   const focusFranchise = useCanvasStore((s) => s.focusFranchise);
+  const setFocusedFranchise = useCanvasStore((s) => s.setFocusedFranchise);
   const selectTransfer = useCanvasStore((s) => s.selectTransfer);
   const clearFocus = useCanvasStore((s) => s.clearFocus);
   const clearTeammateFocus = useCanvasStore((s) => s.clearTeammateFocus);
@@ -315,39 +316,83 @@ export function TransferArenaClient() {
   }, [activeView, focusedPlayerId, focusedFranchiseId, selectedTransferId]);
 
   // 7. Apply URL deep-link query params (?view=teammates, ?focusPlayer=, ?focusTeam=)
+  const searchKey = searchParams.toString();
   useEffect(() => {
-    if (!graph || !layout || initialFocusAppliedRef.current) {
+    if (!graph || !layout || appliedSearchKeyRef.current === searchKey) {
       return;
     }
     const viewParam = searchParams.get("view");
     const focusPlayerParam = searchParams.get("focusPlayer");
     const focusTeamParam = searchParams.get("focusTeam");
 
-    if (viewParam === "teammates") {
-      initialFocusAppliedRef.current = true;
+    appliedSearchKeyRef.current = searchKey;
+
+    if (viewParam === "teammates" && !focusPlayerParam && !focusTeamParam) {
       setActiveView("teammates");
       return;
     }
 
     if (focusPlayerParam && playerById.has(focusPlayerParam)) {
-      initialFocusAppliedRef.current = true;
       focusPlayer(focusPlayerParam);
-      rendererRef.current?.focusPlayer(focusPlayerParam, false);
+      const hasVisibleEdge = layout.edges.some(
+        (edge) => edge.transfer.playerId === focusPlayerParam,
+      );
+      const needsDisableTopBid = !hasVisibleEdge && filterOnlyTopBid;
+      if (needsDisableTopBid) {
+        setFilterOnlyTopBid(false);
+      }
+      const needsTimelineMount = activeView !== "timeline" || !rendererRef.current;
+      if (needsTimelineMount || needsDisableTopBid) {
+        pendingFocusRef.current = { kind: "player", id: focusPlayerParam };
+        if (activeView !== "timeline") {
+          setActiveView("timeline");
+        }
+      } else {
+        rendererRef.current?.setHighlight({
+          focusedPlayerId: focusPlayerParam,
+          focusedFranchiseId: null,
+          selectedTransferId: null,
+        });
+        rendererRef.current?.focusPlayer(focusPlayerParam, false);
+      }
     } else if (focusTeamParam && franchiseById.has(focusTeamParam)) {
-      initialFocusAppliedRef.current = true;
-      focusFranchise(focusTeamParam);
-      rendererRef.current?.focusFranchise(focusTeamParam, false);
-    } else {
-      initialFocusAppliedRef.current = true;
+      // Use non-toggling setter so deep-linking back from `/teams/[id]` never toggles focus off
+      // when Zustand already holds the same `focusedFranchiseId`.
+      setFocusedFranchise(focusTeamParam);
+      const hasVisibleEdge = layout.edges.some(
+        (edge) => edge.fromFranchiseId === focusTeamParam || edge.toFranchiseId === focusTeamParam,
+      );
+      const needsDisableTopBid = !hasVisibleEdge && filterOnlyTopBid;
+      if (needsDisableTopBid) {
+        setFilterOnlyTopBid(false);
+      }
+      const needsTimelineMount = activeView !== "timeline" || !rendererRef.current;
+      if (needsTimelineMount || needsDisableTopBid) {
+        pendingFocusRef.current = { kind: "franchise", id: focusTeamParam };
+        if (activeView !== "timeline") {
+          setActiveView("timeline");
+        }
+      } else {
+        rendererRef.current?.setHighlight({
+          focusedPlayerId: null,
+          focusedFranchiseId: focusTeamParam,
+          selectedTransferId: null,
+        });
+        rendererRef.current?.focusFranchise(focusTeamParam, false);
+      }
     }
   }, [
     graph,
     layout,
+    searchKey,
     searchParams,
+    activeView,
+    filterOnlyTopBid,
     playerById,
     franchiseById,
     focusPlayer,
-    focusFranchise,
+    setFocusedFranchise,
+    setFilterOnlyTopBid,
     setActiveView,
   ]);
 
@@ -398,6 +443,18 @@ export function TransferArenaClient() {
       }
     },
     [activeView, focusFranchise, focusedFranchiseId, focusedPlayerId],
+  );
+
+  const handleSelectFranchiseFromCommand = useCallback(
+    (franchiseId: string) => {
+      if (activeView === "teammates") {
+        setTeammateFocusSignal({ kind: "franchise", id: franchiseId, nonce: Date.now() });
+        return;
+      }
+      setFocusedFranchise(franchiseId);
+      rendererRef.current?.focusFranchise(franchiseId, true);
+    },
+    [activeView, setFocusedFranchise],
   );
 
   const handleSwitchToTimelineFocusPlayer = useCallback(
@@ -755,7 +812,7 @@ export function TransferArenaClient() {
         open={isCommandOpen}
         onOpenChange={setCommandOpen}
         onSelectPlayer={handleFocusPlayer}
-        onSelectFranchise={handleFocusFranchise}
+        onSelectFranchise={handleSelectFranchiseFromCommand}
       />
     </main>
   );
