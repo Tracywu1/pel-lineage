@@ -515,6 +515,137 @@ class CompliantLogoDownloader {
     return result;
   }
 
+  private teamIconCacheFile(franchiseId: string): string {
+    return path.join(CACHE_DIR, `teamicon_${franchiseId}.json`);
+  }
+
+  /**
+   * Resolves official team logos via Liquipedia `action=parse` on `{{TeamIcon|...}}`
+   * for clubs whose standalone wiki page does not yet exist or omits an Infobox image
+   * (e.g. Give Me Five, LinGan e-Sports, YQL, Crab Esports, ETK-Sports).
+   */
+  public async resolveTeamIconFallback(
+    targets: readonly PelFranchiseConfig[],
+  ): Promise<Map<string, string | null>> {
+    const result = new Map<string, string | null>();
+    if (targets.length === 0) {
+      return result;
+    }
+
+    const misses: PelFranchiseConfig[] = [];
+    for (const franchise of targets) {
+      if (!this.forceRefresh) {
+        try {
+          const raw = await readFile(this.teamIconCacheFile(franchise.id), "utf-8");
+          const cached = JSON.parse(raw) as { filename: string | null };
+          this.cacheHitCount += 1;
+          result.set(franchise.id, cached.filename);
+          continue;
+        } catch {
+          // cache miss
+        }
+      }
+      misses.push(franchise);
+    }
+
+    if (misses.length === 0) {
+      return result;
+    }
+
+    const candidateKeysByFranchise = new Map<string, string[]>();
+    const wikiLines: string[] = [];
+    for (const franchise of misses) {
+      const candidates = [
+        franchise.canonicalNameEn,
+        franchise.liquipediaPage,
+        ...franchise.liquipediaAliases,
+        franchise.canonicalCode,
+      ]
+        .map((k) => k.trim())
+        .filter((k) => k.length > 0 && !/[\u4e00-\u9fff]/.test(k))
+        .filter((k, i, arr) => arr.findIndex((x) => x.toLowerCase() === k.toLowerCase()) === i)
+        .slice(0, 4);
+      candidateKeysByFranchise.set(franchise.id, candidates);
+      wikiLines.push(
+        `TEAM_${franchise.id.toUpperCase()}: ${candidates.map((c) => `{{TeamIcon|${c}}}`).join(" ")}`,
+      );
+    }
+
+    await this.throttle();
+    this.apiRequestCount += 1;
+
+    const url = new URL(API_ENDPOINT);
+    url.searchParams.set("action", "parse");
+    url.searchParams.set("contentmodel", "wikitext");
+    url.searchParams.set("prop", "text|images");
+    url.searchParams.set("format", "json");
+    url.searchParams.set("formatversion", "2");
+    url.searchParams.set("text", wikiLines.join("\n"));
+
+    console.log(
+      `[fetch-team-logos] Querying Liquipedia {{TeamIcon}} fallback (${misses.map((f) => f.canonicalCode).join(", ")})...`,
+    );
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Accept-Encoding": "gzip",
+        Accept: "application/json",
+      },
+    });
+    if (!response.ok) {
+      const preview = (await response.text()).slice(0, 300);
+      throw new Error(`Liquipedia action=parse HTTP ${response.status}: ${preview}`);
+    }
+
+    const data = (await response.json()) as {
+      parse?: { text?: string; images?: string[] };
+      error?: { code?: string; info?: string };
+    };
+    if (data.error) {
+      throw new Error(`Liquipedia API error (${data.error.code}): ${data.error.info}`);
+    }
+
+    const html = data.parse?.text ?? "";
+    const allParsedImages = (data.parse?.images ?? [])
+      .map((img) => cleanWikiLogoFilename(img))
+      .filter((img): img is string => Boolean(img));
+
+    await mkdir(CACHE_DIR, { recursive: true });
+
+    for (const franchise of misses) {
+      const marker = `TEAM_${franchise.id.toUpperCase()}:`;
+      const startIdx = html.indexOf(marker);
+      let resolvedFile: string | null = null;
+      if (startIdx !== -1) {
+        const nextIdx = html.indexOf("TEAM_", startIdx + marker.length);
+        const segment = html.slice(startIdx, nextIdx === -1 ? html.length : nextIdx);
+        const imgMatches = [
+          ...segment.matchAll(
+            /\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/"']+\.(?:png|svg|webp|jpe?g))/gi,
+          ),
+        ];
+        const candidates = imgMatches
+          .map((m) => cleanWikiLogoFilename(decodeURIComponent(m[1] ?? "")))
+          .filter((name): name is string => Boolean(name));
+        const lightPreferred = candidates.filter((n) => !/darkmode/i.test(n));
+        resolvedFile = lightPreferred[0] ?? candidates[0] ?? null;
+      }
+      if (!resolvedFile && allParsedImages.length > 0) {
+        resolvedFile = pickBestTeamLogoFromPageImages(allParsedImages, franchise);
+      }
+
+      await writeFile(
+        this.teamIconCacheFile(franchise.id),
+        JSON.stringify({ franchiseId: franchise.id, filename: resolvedFile }, null, 2),
+        "utf-8",
+      );
+      result.set(franchise.id, resolvedFile);
+    }
+
+    return result;
+  }
+
   public async resolveImageUrlsBatch(
     filenames: readonly string[],
   ): Promise<Map<string, ImageInfoEntry | null>> {
@@ -729,6 +860,20 @@ async function main(): Promise<void> {
   if (missingInfoboxClubs.length > 0) {
     const fallbackMap = await downloader.resolvePageImagesFallback(missingInfoboxClubs);
     for (const [franchiseId, resolvedFile] of fallbackMap.entries()) {
+      if (resolvedFile) {
+        extractedFileByFranchise.set(franchiseId, resolvedFile);
+        uniqueFilenames.add(resolvedFile);
+      }
+    }
+  }
+
+  // Fallback 2: resolve via Liquipedia `{{TeamIcon|...}}` template for clubs without standalone team pages
+  const stillMissingClubs = PEL_FRANCHISES.filter(
+    (f) => (extractedFileByFranchise.get(f.id) ?? null) === null,
+  );
+  if (stillMissingClubs.length > 0) {
+    const iconFallbackMap = await downloader.resolveTeamIconFallback(stillMissingClubs);
+    for (const [franchiseId, resolvedFile] of iconFallbackMap.entries()) {
       if (resolvedFile) {
         extractedFileByFranchise.set(franchiseId, resolvedFile);
         uniqueFilenames.add(resolvedFile);

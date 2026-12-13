@@ -480,9 +480,10 @@ function findTopLevelEquals(segment: string): number {
 /**
  * Normalizes and sanitizes Liquipedia reference URLs:
  * - Strips trailing garbage punctuation (`?`, `.`, `,`, `;`, `)`, `}`) and redundant Weibo trailing `/`
- * - Upgrades `http://m.weibo.cn/` to `https://m.weibo.cn/`
+ * - Canonicalizes legacy `www.weibo.com` and `http://weibo.com` / `http://m.weibo.cn` links to `https://weibo.com` / `https://m.weibo.cn`
+ * - Strips redundant tracking query parameters (`?from=page_...`) from Weibo post URLs
  * - Rewrites legacy desktop-broken `share.api.weibo.cn/...?weibo_id=<id>` links to canonical `https://m.weibo.cn/detail/<id>`
- * - Rejects bare Weibo club profile homepage URLs (`/u/<uid>`) so they never masquerade as transfer posts
+ * - Rejects desktop-broken `mapp.api.weibo.cn/fx/...` share wrappers and bare Weibo profile homepages (`/u/<uid>`)
  */
 export function normalizeSourceUrl(rawUrl: string | undefined | null): string | null {
   if (!rawUrl) {
@@ -496,16 +497,25 @@ export function normalizeSourceUrl(rawUrl: string | undefined | null): string | 
   if (/^https?:\/\/(www\.|m\.)?weibo\.(com|cn)\/u\/\d+\/?$/i.test(cleaned)) {
     return null;
   }
+  // Reject broken mobile-only Weibo share wrapper URLs (no resolvable post ID)
+  if (/^https?:\/\/mapp\.api\.weibo\.cn\//i.test(cleaned)) {
+    return null;
+  }
   // Rewrite legacy share.api.weibo.cn wrappers into canonical direct post URLs using weibo_id
   const shareWeiboId = cleaned.match(/share\.api\.weibo\.cn\/.*?(?:weibo_id=|,)(\d{12,20})/i);
   if (shareWeiboId?.[1]) {
     return `https://m.weibo.cn/detail/${shareWeiboId[1]}`;
   }
+  // Canonicalize legacy www.weibo.com & http://weibo.com -> https://weibo.com
+  cleaned = cleaned.replace(/^https?:\/\/(?:www\.)?weibo\.com\//i, "https://weibo.com/");
   // Upgrade http://m.weibo.cn/ -> https://m.weibo.cn/
   cleaned = cleaned.replace(/^http:\/\/m\.weibo\.cn\//i, "https://m.weibo.cn/");
-  // Strip trailing slash from Weibo post URLs (e.g. https://weibo.com/7479063227/Lv65SxGxT/)
-  if (/^https?:\/\/(www\.|m\.)?weibo\.com\/\d{6,12}\/[A-Za-z0-9]+\/$/i.test(cleaned)) {
-    cleaned = cleaned.slice(0, -1);
+  // Strip trailing slash and tracking query params from canonical Weibo post URLs
+  const weiboPostMatch = cleaned.match(
+    /^https:\/\/weibo\.com\/(\d{6,12})\/([A-Za-z0-9]+)(?:\/|\?.*)?$/i,
+  );
+  if (weiboPostMatch?.[1] && weiboPostMatch[2]) {
+    return `https://weibo.com/${weiboPostMatch[1]}/${weiboPostMatch[2]}`;
   }
   return cleaned;
 }
@@ -533,7 +543,19 @@ function extractTRefEntries(refRaw: string): ParsedTRefEntry[] {
   const trefs = extractBalancedTemplates(refRaw).filter((t) => t.name.toLowerCase() === "tref");
   for (const tpl of trefs) {
     const { named } = parseTemplateParams(tpl.inner);
-    const url = normalizeSourceUrl(named.get("url"));
+    const rawUrl = named.get("url")?.trim();
+    const refType = named.get("type")?.trim().toLowerCase() ?? "";
+    let url = normalizeSourceUrl(rawUrl);
+    // Resolve Liquipedia internal tournament source pages (e.g. `type=tournament source|url=Douyu_Gold_League/Mobile/Season_3`)
+    if (
+      !url &&
+      rawUrl &&
+      refType === "tournament source" &&
+      !/^https?:\/\//i.test(rawUrl) &&
+      !/\s/.test(rawUrl)
+    ) {
+      url = `https://liquipedia.net/pubgmobile/${rawUrl.replace(/^\/+/, "")}`;
+    }
     if (!url) {
       continue;
     }
@@ -747,13 +769,37 @@ export function parseTransferRows(
       continue;
     }
 
-    const rawTeam1 = stripInlineRefs(named.get("team1") ?? "");
-    const rawTeam2 = stripInlineRefs(named.get("team2") ?? "");
+    let rawTeam1 = stripInlineRefs(named.get("team1") ?? "");
+    let rawTeam2 = stripInlineRefs(named.get("team2") ?? "");
+    const rawTeam1_2 = stripInlineRefs(named.get("team1_2") ?? "");
+    const rawTeam2_2 = stripInlineRefs(named.get("team2_2") ?? "");
     const refRaw = named.get("ref") ?? "";
     const trefEntries = extractTRefEntries(refRaw);
     const sharedRole = named.get("role")?.trim() || null;
-    const role1 = named.get("role1")?.trim() || sharedRole;
-    const role2 = named.get("role2")?.trim() || sharedRole;
+    let role1 = named.get("role1")?.trim() || sharedRole;
+    let role2 = named.get("role2")?.trim() || sharedRole;
+    const role1_2 = named.get("role1_2")?.trim() || null;
+    const role2_2 = named.get("role2_2")?.trim() || null;
+
+    // Liquipedia encodes loan returns using dual slots (`team1=parent|role1=Inactive|team1_2=loaned|role1_2=Loan|team2=parent`)
+    // and sometimes swaps slot order (`team2=parent|role2=Inactive|team2_2=loaned|role2_2=Loan`) for loans out.
+    // Promote the `Loan` slot so loan returns are never misclassified as `parent -> parent` status changes.
+    if (
+      rawTeam1_2.length > 0 &&
+      (role1_2 ?? "").toLowerCase().includes("loan") &&
+      !(role1 ?? "").toLowerCase().includes("loan")
+    ) {
+      rawTeam1 = rawTeam1_2;
+      role1 = role1_2;
+    }
+    if (
+      rawTeam2_2.length > 0 &&
+      (role2_2 ?? "").toLowerCase().includes("loan") &&
+      !(role2 ?? "").toLowerCase().includes("loan")
+    ) {
+      rawTeam2 = rawTeam2_2;
+      role2 = role2_2;
+    }
 
     const slots = extractPlayerSlots(named);
     if (slots.length === 0) {

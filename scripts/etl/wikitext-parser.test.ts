@@ -9,6 +9,7 @@ import {
 import {
   buildBoundedSeasonRosters,
   coalesceSplitStaffTransfers,
+  deduplicatePreTransferReleases,
   normalizeNationality,
   PlayerRegistry,
   preferCanonicalDisplayCasing,
@@ -1291,5 +1292,121 @@ describe("parseTeamPage & parsePlayerPageFees", () => {
     expect(parsed.events[0]?.notes).toBe("#TEC白小纯断开连接#");
     expect(parsed.events[1]?.playerHandle).toBe("利威尔");
     expect(parsed.events[1]?.sourceUrl).toBe("https://weibo.com/7479063227/QFPn3oaq1");
+  });
+
+  it("canonicalizes www.weibo.com, strips tracking queries, rejects mapp.api.weibo.cn, and resolves tournament source TRefs", () => {
+    expect(normalizeSourceUrl("https://www.weibo.com/7307175708/KxdcOmVgG")).toBe(
+      "https://weibo.com/7307175708/KxdcOmVgG",
+    );
+    expect(
+      normalizeSourceUrl(
+        "https://www.weibo.com/7073317448/KoRDY5DWM?from=page_1006067073317448_profile&wvr=6&mod=weibotime",
+      ),
+    ).toBe("https://weibo.com/7073317448/KoRDY5DWM");
+    expect(
+      normalizeSourceUrl("https://mapp.api.weibo.cn/fx/a830ac21ae1918f23a37ccf9a41c5d76.html"),
+    ).toBeNull();
+  });
+
+  it("promotes dual-slot team1_2/role1_2=Loan and team2_2/role2_2=Loan into accurate loan_return / loan edges", () => {
+    const matchFranchise = createFranchiseMatcher(PEL_FRANCHISES);
+    const wikitext = `
+{{Transfer Row|date=2022-01-09|name=纯杰 |flag=cn |team1=rsg |team1_2=dkg|role1=Inactive |role1_2=Loan|team2=rsg |ref={{TRef|type=tournament source|url=Douyu_Gold_League/Mobile/Season_3}}}}
+{{Transfer Row|date=2023-08-27|name=Lolita|flag=cn|team1=teampai|role1=Inactive|team1_2=ag|role1_2=Loan|team2=teampai|role2=|ref={{TRef|type=tournament source|url=PUBG_Mobile_Global_Championship/2023/PEL}}}}
+{{Transfer Row|date=2022-06-01|name=TestOut|flag=cn|team1=rsg|team2=rsg|role2=Inactive|team2_2=ste|role2_2=Loan|ref={{TRef|url=https://www.weibo.com/6144305093/KptCL2OlC}}}}
+`;
+    const parsed = parseTransferRows(wikitext, "Player Transfers/2022/January", matchFranchise);
+    expect(parsed.events).toHaveLength(3);
+
+    expect(parsed.events[0]?.playerHandle).toBe("纯杰");
+    expect(parsed.events[0]?.transferType).toBe("loan_return");
+    expect(parsed.events[0]?.fromFranchiseId).toBe("dkg");
+    expect(parsed.events[0]?.toFranchiseId).toBe("rsg");
+    expect(parsed.events[0]?.sourceUrl).toBe(
+      "https://liquipedia.net/pubgmobile/Douyu_Gold_League/Mobile/Season_3",
+    );
+
+    expect(parsed.events[1]?.playerHandle).toBe("Lolita");
+    expect(parsed.events[1]?.transferType).toBe("loan_return");
+    expect(parsed.events[1]?.fromFranchiseId).toBe("ag");
+    expect(parsed.events[1]?.toFranchiseId).toBe("pai");
+    expect(parsed.events[1]?.sourceUrl).toBe(
+      "https://liquipedia.net/pubgmobile/PUBG_Mobile_Global_Championship/2023/PEL",
+    );
+
+    expect(parsed.events[2]?.playerHandle).toBe("TestOut");
+    expect(parsed.events[2]?.transferType).toBe("loan");
+    expect(parsed.events[2]?.fromFranchiseId).toBe("rsg");
+    expect(parsed.events[2]?.toFranchiseId).toBe("ste");
+    expect(parsed.events[2]?.sourceUrl).toBe("https://weibo.com/6144305093/KptCL2OlC");
+  });
+
+  it("deduplicates redundant pre-transfer farewell release rows superseded by same-club permanent transfers", () => {
+    const sample = [
+      {
+        sourceKey: "tr_rel",
+        playerId: "p_98k",
+        fromFranchiseId: "vs",
+        toFranchiseId: null,
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2026-01-11",
+        rawDateText: "2026-01-11",
+        seasonCode: "2026-Spring",
+        windowType: "winter",
+        transferType: "release",
+        feeCny: null,
+      },
+      {
+        sourceKey: "tr_perm",
+        playerId: "p_98k",
+        fromFranchiseId: "vs",
+        toFranchiseId: "hhg",
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2026-01-12",
+        rawDateText: "2026-01-12",
+        seasonCode: "2026-Spring",
+        windowType: "winter",
+        transferType: "permanent",
+        feeCny: null,
+      },
+      {
+        sourceKey: "tr_real_rel",
+        playerId: "p_other",
+        fromFranchiseId: "rsg",
+        toFranchiseId: null,
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2025-01-10",
+        rawDateText: "2025-01-10",
+        seasonCode: "2025-Spring",
+        windowType: "winter",
+        transferType: "release",
+        feeCny: null,
+      },
+      {
+        sourceKey: "tr_later_fa",
+        playerId: "p_other",
+        fromFranchiseId: null,
+        toFranchiseId: "ag",
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2025-01-15",
+        rawDateText: "2025-01-15",
+        seasonCode: "2025-Spring",
+        windowType: "winter",
+        transferType: "free_agent_in",
+        feeCny: null,
+      },
+    ];
+
+    const res = deduplicatePreTransferReleases(sample, 15);
+    expect(res.droppedCount).toBe(1);
+    expect(res.transfers.map((t) => t.sourceKey)).toEqual([
+      "tr_perm",
+      "tr_real_rel",
+      "tr_later_fa",
+    ]);
   });
 });

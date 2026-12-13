@@ -313,6 +313,42 @@ const NON_CORE_CLUB_RULES: readonly ClubRule[] = [
     badgeLabel: "PEN / 次级联赛",
     aliases: ["distinct xanadu"],
   },
+  {
+    canonicalName: "Zhu Meng (逐梦)",
+    tier: "pen_domestic",
+    badgeLabel: "PEN / 次级联赛",
+    aliases: ["zm", "zhu meng", "逐梦", "zhu meng (逐梦)"],
+  },
+  {
+    canonicalName: "HYK1",
+    tier: "pen_domestic",
+    badgeLabel: "PEN / 次级联赛",
+    aliases: ["hyk1"],
+  },
+  {
+    canonicalName: "NWG Esports",
+    tier: "pen_domestic",
+    badgeLabel: "PEN / 次级联赛",
+    aliases: ["nwg esports", "nwg"],
+  },
+  {
+    canonicalName: "FPX Mobile",
+    tier: "pen_domestic",
+    badgeLabel: "PEN / 次级联赛",
+    aliases: ["fpx mobile", "fpx"],
+  },
+  {
+    canonicalName: "King Club",
+    tier: "pen_domestic",
+    badgeLabel: "PEN / 次级联赛",
+    aliases: ["king club"],
+  },
+  {
+    canonicalName: "B1U E-Sports Dream",
+    tier: "pen_domestic",
+    badgeLabel: "PEN / 次级联赛",
+    aliases: ["b1u e-sports dream"],
+  },
 ];
 
 const CLUB_RULE_BY_KEY = new Map<string, NonCoreClubInfo>();

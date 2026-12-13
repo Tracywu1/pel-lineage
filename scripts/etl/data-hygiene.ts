@@ -1321,3 +1321,64 @@ export function coalesceSplitStaffTransfers<T extends CoalescableStaffTransfer>(
 
   return { transfers: result, coalescedCount };
 }
+
+/**
+ * Drops redundant pre-transfer farewell `release` rows (`from=A, to=null`) when the exact same
+ * player has a confirmed `permanent` transfer starting from the SAME franchise `A` (`A -> B`)
+ * within `maxGapDays` (default 15 days — e.g. selling club's farewell post 1–14 days before
+ * the buying club's official welcome announcement for 98k, Princess, 北斋, 与扬, FlowerC).
+ */
+export function deduplicatePreTransferReleases<T extends CoalescableStaffTransfer>(
+  transfers: readonly T[],
+  maxGapDays = 15,
+): { transfers: T[]; droppedCount: number } {
+  const byPlayer = new Map<string, Array<{ idx: number; tr: T }>>();
+  transfers.forEach((tr, idx) => {
+    const list = byPlayer.get(tr.playerId) ?? [];
+    list.push({ idx, tr });
+    byPlayer.set(tr.playerId, list);
+  });
+
+  const droppedIndices = new Set<number>();
+
+  for (const entries of byPlayer.values()) {
+    entries.sort((a, b) => a.tr.transferDate.localeCompare(b.tr.transferDate));
+    for (let i = 0; i < entries.length - 1; i += 1) {
+      const curr = entries[i];
+      const next = entries[i + 1];
+      if (!curr || !next) {
+        continue;
+      }
+      const isPureRelease =
+        curr.tr.transferType === "release" &&
+        Boolean(curr.tr.fromFranchiseId) &&
+        !curr.tr.toFranchiseId &&
+        !curr.tr.toExternalTeam &&
+        (curr.tr.feeCny === null || curr.tr.feeCny === undefined);
+
+      if (!isPureRelease) {
+        continue;
+      }
+      if (
+        next.tr.transferType === "permanent" &&
+        next.tr.fromFranchiseId === curr.tr.fromFranchiseId &&
+        next.tr.toFranchiseId &&
+        next.tr.toFranchiseId !== curr.tr.fromFranchiseId
+      ) {
+        const diff = isoDateDiffDays(curr.tr.transferDate, next.tr.transferDate);
+        if (diff <= maxGapDays) {
+          droppedIndices.add(curr.idx);
+        }
+      }
+    }
+  }
+
+  if (droppedIndices.size === 0) {
+    return { transfers: [...transfers], droppedCount: 0 };
+  }
+
+  return {
+    transfers: transfers.filter((_, idx) => !droppedIndices.has(idx)),
+    droppedCount: droppedIndices.size,
+  };
+}

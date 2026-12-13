@@ -10,12 +10,15 @@ import {
   WindowTypeSchema,
 } from "@pel/shared";
 import type { PlayerRegistry } from "./data-hygiene.js";
+import { deriveSeasonAndWindow } from "./wikitext-parser.js";
 
 export interface TransferOverrideEntry {
   playerSlugOrHandle: string;
   transferDate: string;
+  newTransferDate?: string;
   matchFromFranchiseId?: string;
   matchToFranchiseId?: string | null;
+  matchSourceUrlContains?: string;
   fromFranchiseId?: string;
   toFranchiseId?: string;
   transferType?: TransferType;
@@ -64,6 +67,12 @@ export async function loadTransferOverrides(filePath: string): Promise<LoadedTra
         }
         const entry: TransferOverrideEntry = { playerSlugOrHandle, transferDate };
         if (
+          typeof rec.newTransferDate === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(rec.newTransferDate.trim())
+        ) {
+          entry.newTransferDate = rec.newTransferDate.trim();
+        }
+        if (
           typeof rec.matchFromFranchiseId === "string" &&
           rec.matchFromFranchiseId.trim().length > 0
         ) {
@@ -76,6 +85,12 @@ export async function loadTransferOverrides(filePath: string): Promise<LoadedTra
           rec.matchToFranchiseId.trim().length > 0
         ) {
           entry.matchToFranchiseId = rec.matchToFranchiseId.trim().toLowerCase();
+        }
+        if (
+          typeof rec.matchSourceUrlContains === "string" &&
+          rec.matchSourceUrlContains.trim().length > 0
+        ) {
+          entry.matchSourceUrlContains = rec.matchSourceUrlContains.trim();
         }
         if (typeof rec.fromFranchiseId === "string" && rec.fromFranchiseId.trim().length > 0) {
           entry.fromFranchiseId = rec.fromFranchiseId.trim().toLowerCase();
@@ -188,10 +203,22 @@ export function applyTransferOverrides(params: {
       ) {
         return;
       }
+      if (ov.matchSourceUrlContains && !(tr.sourceUrl ?? "").includes(ov.matchSourceUrlContains)) {
+        return;
+      }
       if (ov.drop) {
         droppedIndices.add(idx);
         droppedCount += 1;
         return;
+      }
+      if (ov.newTransferDate) {
+        tr.transferDate = ov.newTransferDate;
+        tr.rawDateText = ov.newTransferDate;
+        const derived = deriveSeasonAndWindow(ov.newTransferDate);
+        if (derived) {
+          tr.seasonCode = derived.seasonCode;
+          tr.windowType = derived.windowType;
+        }
       }
       if (ov.fromFranchiseId !== undefined) {
         tr.fromFranchiseId = ov.fromFranchiseId;

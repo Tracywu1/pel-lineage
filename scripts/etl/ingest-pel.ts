@@ -39,6 +39,7 @@ import { applyCommunityFeesToTransfers, loadAndValidateCommunityFees } from "./c
 import {
   buildBoundedSeasonRosters,
   coalesceSplitStaffTransfers,
+  deduplicatePreTransferReleases,
   normalizePlayerKey,
   type PlayerRecord,
   PlayerRegistry,
@@ -715,13 +716,18 @@ async function generateDataAuditReport(params: {
       const prev = sorted[i - 1];
       const curr = sorted[i];
       if (!prev || !curr) continue;
+      const isBrokenLoanSelfLoop =
+        prev.transferType === "loan" &&
+        curr.transferType === "status_change" &&
+        prev.toFranchiseId !== curr.fromFranchiseId;
+
       if (
         prev.toFranchiseId &&
         curr.fromFranchiseId &&
         prev.toFranchiseId !== curr.fromFranchiseId &&
         prev.transferType !== "release" &&
         prev.transferType !== "retire" &&
-        prev.transferType !== "loan"
+        (prev.transferType !== "loan" || isBrokenLoanSelfLoop)
       ) {
         chainBreaks.push({
           handle: playerById.get(pid)?.currentHandle ?? pid,
@@ -741,8 +747,10 @@ async function generateDataAuditReport(params: {
       !/^https?:\/\//i.test(url) ||
       /\s/.test(url) ||
       /[?.,;)}\]]$/.test(url) ||
+      /^https?:\/\/www\.weibo\.com\//i.test(url) ||
       /^https?:\/\/(www\.|m\.)?weibo\.(com|cn)\/u\/\d+\/?$/i.test(url) ||
-      /share\.api\.weibo\.cn/i.test(url)
+      /^https?:\/\/weibo\.com\/\d{6,12}\/[A-Za-z0-9]+\?/i.test(url) ||
+      /(?:share|mapp)\.api\.weibo\.cn/i.test(url)
     );
   };
   const dirtySourceUrls = allTransfers.filter((t) => isDirtySourceUrl(t.sourceUrl));
@@ -1369,7 +1377,17 @@ async function main(): Promise<void> {
       `[ingest-pel] Coalesced ${coalescedCount} split staff leave+join announcement pair(s) into continuous A->B moves.`,
     );
   }
-  const transferRows: NewTransfer[] = coalescedTransfers.sort((a, b) =>
+
+  // 4b-iii. Drop redundant pre-transfer farewell `release` rows superseded by same-club `permanent` transfers within 15 days
+  const { transfers: dedupedTransfers, droppedCount: preReleaseDropped } =
+    deduplicatePreTransferReleases(coalescedTransfers, 15);
+  if (preReleaseDropped > 0) {
+    console.log(
+      `[ingest-pel] Deduplicated ${preReleaseDropped} redundant pre-transfer farewell release row(s) superseded by same-club permanent transfers.`,
+    );
+  }
+
+  const transferRows: NewTransfer[] = dedupedTransfers.sort((a, b) =>
     a.transferDate.localeCompare(b.transferDate),
   );
 

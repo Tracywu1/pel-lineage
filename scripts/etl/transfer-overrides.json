@@ -159,8 +159,7 @@
     {
       "playerSlugOrHandle": "A6",
       "transferDate": "2021-11-28",
-      "matchFromFranchiseId": "yql",
-      "fromFranchiseId": "tg",
+      "matchFromFranchiseId": "tg",
       "toFranchiseId": "yql",
       "transferType": "loan_return",
       "notes": "2021 S4 租借期满由 TG 归队 YQL"
@@ -205,6 +204,48 @@
       "toFranchiseId": "elg",
       "transferType": "loan",
       "notes": "2024 PEN 秋季赛由江苏VS外租至 ELG 参赛"
+    },
+    {
+      "playerSlugOrHandle": "Monet",
+      "transferDate": "2022-06-11",
+      "matchFromFranchiseId": "smg",
+      "matchToFranchiseId": null,
+      "drop": true,
+      "notes": "与同日同一公告（Lxe0UEsKZ）合并为连续的 SMG→TC 教练履新边"
+    },
+    {
+      "playerSlugOrHandle": "Monet",
+      "transferDate": "2022-06-11",
+      "matchFromFranchiseId": "tc",
+      "matchToFranchiseId": "tc",
+      "fromFranchiseId": "smg",
+      "toFranchiseId": "tc",
+      "transferType": "staff",
+      "notes": "由 SMG 离队并转任广州 TC 教练"
+    },
+    {
+      "playerSlugOrHandle": "病狂哥哥",
+      "transferDate": "2022-02-25",
+      "matchFromFranchiseId": "dkg",
+      "matchToFranchiseId": null,
+      "drop": true,
+      "notes": "已于 2021-08-18 在 DKG 退役，剔除 2022-02-25 整队解散批量名单中的重复解约记录"
+    },
+    {
+      "playerSlugOrHandle": "L95KK",
+      "transferDate": "2022-06-10",
+      "matchFromFranchiseId": "vs",
+      "matchSourceUrlContains": "M8WtTiWz5",
+      "newTransferDate": "2022-10-05",
+      "notes": "修正 Liquipedia 2022 年 10 月页日期笔误（原误填 2022-06-10）"
+    },
+    {
+      "playerSlugOrHandle": "AhaNg313",
+      "transferDate": "2022-06-10",
+      "matchToFranchiseId": "vs",
+      "matchSourceUrlContains": "M8WtTiWz5",
+      "newTransferDate": "2022-10-05",
+      "notes": "修正 Liquipedia 2022 年 10 月页日期笔误（原误填 2022-06-10）"
     }
   ],
   "supplementalTransfers": []
