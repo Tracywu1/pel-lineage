@@ -1,4 +1,4 @@
-import { PEL_TOKENS } from "@pel/shared";
+import { formatFeeCnyWan, PEL_TOKENS } from "@pel/shared";
 import { evaluateCubicBezier, evaluateCubicBezierTangent, hitTestEdge } from "./bezier.js";
 import { Camera2D, type CameraState, type Point2D, type WorldBounds } from "./camera.js";
 import {
@@ -18,6 +18,8 @@ export type LodLevel = 0 | 1 | 2;
 
 export const LOD_MACRO_MAX_ZOOM = 0.55;
 export const LOD_STANDARD_MAX_ZOOM = 1.15;
+/** Keeps canvas edge labels cleanly below the top ruler + floating mode switcher bar */
+export const DEFAULT_TOP_LABEL_SAFE_INSET = RULER_HEIGHT + 46;
 
 export function resolveLodLevel(zoom: number): LodLevel {
   if (zoom < LOD_MACRO_MAX_ZOOM) {
@@ -30,20 +32,7 @@ export function resolveLodLevel(zoom: number): LodLevel {
 }
 
 export function formatCanvasFee(feeCny: number | null | undefined): string | null {
-  if (feeCny === null || feeCny === undefined || feeCny <= 0) {
-    return null;
-  }
-  if (feeCny >= 1_000_000) {
-    const millions = feeCny / 1_000_000;
-    const formatted = millions.toFixed(2).replace(/\.?0+$/, "");
-    return `¥${formatted}M`;
-  }
-  if (feeCny >= 10_000) {
-    const wan = feeCny / 10_000;
-    const formatted = Number.isInteger(wan) ? wan.toString() : wan.toFixed(1).replace(/\.0$/, "");
-    return `¥${formatted}万`;
-  }
-  return `¥${feeCny.toLocaleString("en-US")}`;
+  return formatFeeCnyWan(feeCny);
 }
 
 export interface FrameMetrics {
@@ -93,6 +82,7 @@ export interface Canvas2DContextLike {
   font: string;
   textAlign: CanvasTextAlign;
   textBaseline: CanvasTextBaseline;
+  globalAlpha?: number;
   save(): void;
   restore(): void;
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
@@ -113,6 +103,7 @@ export interface Canvas2DContextLike {
   setLineDash(segments: number[]): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { width: number };
+  drawImage?(image: CanvasImageSource, dx: number, dy: number, dw: number, dh: number): void;
 }
 
 export interface PureRenderFrameInput {
@@ -124,6 +115,7 @@ export interface PureRenderFrameInput {
   viewportHeight: number;
   dpr: number;
   enableOptimization: boolean;
+  topSafeInset?: number;
 }
 
 const DRAG_CLICK_THRESHOLD_PX = 5;
@@ -149,7 +141,11 @@ function estimateLabelWidth(text: string, ctx?: Canvas2DContextLike): number {
 function buildEdgeLabelText(edge: TimelineTransferEdgeLayout): string {
   const handle = edge.player?.currentHandle ?? edge.transfer.playerId;
   const fee = formatCanvasFee(edge.transfer.feeCny);
-  return fee ? `${handle} ${fee}` : handle;
+  if (!fee) {
+    return edge.transfer.isTopBid ? `${handle} · 标王` : handle;
+  }
+  const sourceSuffix = edge.transfer.feeSource === "community_reported" ? " 媒报" : "";
+  return `${handle} ${fee}${sourceSuffix}`;
 }
 
 function isEdgeFocusedOrHovered(
@@ -212,6 +208,7 @@ export function buildAndResolveEdgeLabels(
   viewportWidth: number,
   viewportHeight: number,
   ctx?: Canvas2DContextLike,
+  topSafeInset = DEFAULT_TOP_LABEL_SAFE_INSET,
 ): PlacedLabel<CanvasEdgeLabelMeta>[] {
   const candidates: LabelCandidate<CanvasEdgeLabelMeta>[] = [];
   const labelHeight = 18;
@@ -220,11 +217,12 @@ export function buildAndResolveEdgeLabels(
     ctx.font = LABEL_FONT;
   }
 
+  const minSafeY = Math.max(RULER_HEIGHT + 6, topSafeInset);
   const viewportBounds: Rect2D = {
     minX: LANE_HEADER_WIDTH + 6,
-    minY: RULER_HEIGHT + 6,
+    minY: minSafeY,
     maxX: Math.max(LANE_HEADER_WIDTH + 24, viewportWidth - 8),
-    maxY: Math.max(RULER_HEIGHT + 24, viewportHeight - 54),
+    maxY: Math.max(minSafeY + 24, viewportHeight - 58),
   };
 
   for (let i = 0; i < visibleEdges.length; i += 1) {
@@ -709,6 +707,7 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
         viewportWidth,
         viewportHeight,
         ctx,
+        input.topSafeInset ?? DEFAULT_TOP_LABEL_SAFE_INSET,
       );
       drawPlacedLabels(ctx, placedLabels);
       labelsDrawn = placedLabels.length;

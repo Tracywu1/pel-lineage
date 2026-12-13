@@ -9,6 +9,7 @@ import {
   type TimelineLaneLayout,
 } from "@pel/graph-engine";
 import { PEL_TOKENS } from "@pel/shared";
+import { ClubName } from "@/components/club-name";
 import { TeamCrest } from "@/components/team-crest";
 
 interface TeamSwimlaneRailProps {
@@ -80,7 +81,7 @@ export function TeamSwimlaneRail({
               <button
                 type="button"
                 onClick={() => onFocusFranchise(lane.franchiseId)}
-                title={`${lane.franchise.canonicalNameZh} (${lane.franchise.canonicalNameEn}) — 点击聚焦该俱乐部转会`}
+                title={`${lane.franchise.canonicalNameZh} (${lane.franchise.canonicalNameEn}) — 点击聚焦该俱乐部人员变动`}
                 className={`chamfer-sm h-full w-full cursor-pointer text-left ${
                   isStrong || isPrimaryFocus ? "chamfer-focus-strong" : ""
                 }`}
@@ -99,22 +100,14 @@ export function TeamSwimlaneRail({
                       alt={lane.franchise.canonicalNameZh}
                       size={crestSize}
                     />
-                    <span className="flex min-w-0 flex-col leading-none">
-                      <span className="truncate text-[13px] font-extrabold italic tracking-tight text-ink">
-                        {lane.franchise.canonicalCode}
-                      </span>
-                      {!compact && (
-                        <span className="mt-0.5 truncate text-[10px] font-medium text-ink-muted">
-                          {lane.franchise.canonicalNameZh}
-                        </span>
-                      )}
-                    </span>
+                    <ClubName
+                      nameZh={lane.franchise.canonicalNameZh}
+                      code={lane.franchise.canonicalCode}
+                      className={`truncate pr-1 font-extrabold italic tracking-tight text-ink leading-none ${
+                        compact ? "text-[12px]" : "text-[13px]"
+                      }`}
+                    />
                   </span>
-                  {lane.franchise.homeCity && !compact && (
-                    <span className="shrink-0 font-mono text-[10px] text-ink-subtle">
-                      {lane.franchise.homeCity}
-                    </span>
-                  )}
                 </span>
               </button>
             </div>

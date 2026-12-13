@@ -1,4 +1,12 @@
 export {
+  type AvatarCacheStats,
+  type AvatarSpriteSource,
+  CircularAvatarCache,
+  type CircularAvatarCacheOptions,
+  computePortraitCoverCrop,
+  derivePlayerMonogram,
+} from "./avatar-cache.js";
+export {
   type BarycenterOptimizationResult,
   type BarycenterOptions,
   type CrossingEdgeInput,
@@ -88,6 +96,7 @@ export {
   type Canvas2DContextLike,
   type CanvasEdgeLabelMeta,
   collectVisibleEdges,
+  DEFAULT_TOP_LABEL_SAFE_INSET,
   type FrameMetrics,
   formatCanvasFee,
   LOD_MACRO_MAX_ZOOM,
@@ -109,7 +118,11 @@ export {
   type TeammateShortestPathResult,
 } from "./teammate-graph.js";
 export {
+  AVATAR_LOD_SCREEN_RADIUS,
   buildNodePositionQuadtree,
+  CORE_STAR_AVATAR_COUNT,
+  computeCoreStarPlayerIds,
+  computePathEdgeBadgePlacement,
   computePositionsBounds,
   formatCoStintEdgeBadge,
   renderTeammateFrame,

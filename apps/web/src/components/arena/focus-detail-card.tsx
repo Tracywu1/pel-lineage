@@ -8,8 +8,18 @@ import {
   PEL_TOKENS,
 } from "@pel/shared";
 import Link from "next/link";
+import { ClubName } from "@/components/club-name";
+import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
-import { formatFeeCny, formatRoleLabel, formatTransferType } from "@/lib/format";
+import {
+  formatRoleLabel,
+  formatTransferFeeDisplay,
+  formatTransferType,
+  isCommunityReportedFee,
+  isHighValueNonTopBid,
+  resolveTransferEndpointDisplay,
+  shouldShowFeeSourceNote,
+} from "@/lib/format";
 
 interface FocusDetailCardProps {
   focusedPlayer: GraphPlayer | null;
@@ -26,7 +36,7 @@ interface FocusDetailCardProps {
 
 /**
  * Chamfer surface #3: On-demand 45° chamfer detail floating card (.chamfer-md + .chamfer-md-inner).
- * Appears top-right only when a player, transfer edge, or club is actively focused.
+ * Appears top-right only when a player, movement edge, or club is actively focused.
  */
 export function FocusDetailCard({
   focusedPlayer,
@@ -51,41 +61,84 @@ export function FocusDetailCard({
   const toClub = activeTransfer?.toFranchiseId
     ? (franchiseById.get(activeTransfer.toFranchiseId) ?? null)
     : null;
+  const fromEndpoint =
+    activeTransfer && !fromClub
+      ? resolveTransferEndpointDisplay({
+          direction: "from",
+          externalTeam: activeTransfer.fromExternalTeam,
+          transferType: activeTransfer.transferType,
+        })
+      : null;
+  const toEndpoint =
+    activeTransfer && !toClub
+      ? resolveTransferEndpointDisplay({
+          direction: "to",
+          externalTeam: activeTransfer.toExternalTeam,
+          transferType: activeTransfer.transferType,
+        })
+      : null;
+  const playerClub = focusedPlayer?.currentFranchiseId
+    ? (franchiseById.get(focusedPlayer.currentFranchiseId) ?? null)
+    : (toClub ?? fromClub);
+
+  const activeIsHighValue = activeTransfer
+    ? isHighValueNonTopBid(activeTransfer.isTopBid, activeTransfer.feeCny)
+    : false;
+  const activeShowFeeNote = activeTransfer
+    ? shouldShowFeeSourceNote({
+        feeSource: activeTransfer.feeSource,
+        feeCny: activeTransfer.feeCny,
+        isTopBid: activeTransfer.isTopBid,
+        feeSourceNote: activeTransfer.feeSourceNote,
+      })
+    : false;
 
   return (
     <aside
       aria-label="聚焦详情浮卡"
-      className="pointer-events-auto absolute top-14 right-4 z-20 w-[336px] max-w-[calc(100vw-2rem)] shadow-sm"
+      className="pointer-events-auto absolute top-14 right-4 z-20 w-[340px] max-w-[calc(100vw-2rem)] shadow-sm"
     >
       <div className="chamfer-md chamfer-focus-strong">
         <div className="chamfer-md-inner flex flex-col gap-3 p-4">
           {focusedPlayer ? (
             <>
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-ink-muted uppercase">
-                      {formatRoleLabel(focusedPlayer.primaryRole)} · LINEAGE FOCUS
-                    </span>
-                    {activeTransfer?.isTopBid && (
-                      <span
-                        className="px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white uppercase"
-                        style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
-                      >
-                        标王
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <PlayerAvatar
+                    src={focusedPlayer.avatarUrl}
+                    handle={focusedPlayer.currentHandle}
+                    ringColor={playerClub?.brandColor ?? PEL_TOKENS.color.inkPrimary}
+                    size={42}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-ink-muted uppercase">
+                        {formatRoleLabel(focusedPlayer.primaryRole)} · LINEAGE FOCUS
                       </span>
+                      {activeTransfer?.isTopBid ? (
+                        <span
+                          className="shrink-0 whitespace-nowrap px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white uppercase"
+                          style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
+                        >
+                          当期标王
+                        </span>
+                      ) : activeIsHighValue ? (
+                        <span className="shrink-0 whitespace-nowrap border border-border-strong bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
+                          重磅转会
+                        </span>
+                      ) : null}
+                    </div>
+                    <h2 className="mt-0.5 truncate text-lg font-extrabold tracking-tight text-ink">
+                      {focusedPlayer.currentHandle}
+                    </h2>
+                    {(focusedPlayer.realNameZh || focusedPlayer.realNamePinyin) && (
+                      <p className="truncate text-xs text-ink-muted">
+                        {[focusedPlayer.realNameZh, focusedPlayer.realNamePinyin]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
                     )}
                   </div>
-                  <h2 className="mt-1 truncate text-lg font-extrabold tracking-tight text-ink">
-                    {focusedPlayer.currentHandle}
-                  </h2>
-                  {(focusedPlayer.realNameZh || focusedPlayer.realNamePinyin) && (
-                    <p className="truncate text-xs text-ink-muted">
-                      {[focusedPlayer.realNameZh, focusedPlayer.realNamePinyin]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  )}
                 </div>
 
                 <button
@@ -101,7 +154,7 @@ export function FocusDetailCard({
               {activeTransfer ? (
                 <div className="flex flex-col gap-2 border-y border-border-subtle py-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-ink">
                       {fromClub ? (
                         <Link
                           href={`/teams/${fromClub.id}`}
@@ -114,9 +167,24 @@ export function FocusDetailCard({
                           />
                           <span className="italic">{fromClub.canonicalCode}</span>
                         </Link>
-                      ) : (
-                        <span className="text-ink-muted">自由人</span>
-                      )}
+                      ) : fromEndpoint ? (
+                        <span className="inline-flex items-center gap-1">
+                          <span
+                            className={
+                              fromEndpoint.isPelHistoricalSeat
+                                ? "font-bold text-ink"
+                                : "text-ink-muted"
+                            }
+                          >
+                            {fromEndpoint.label}
+                          </span>
+                          {fromEndpoint.badgeLabel && (
+                            <span className="border border-border-subtle bg-surface px-1 py-0.25 font-mono text-[9px] font-normal text-ink-muted">
+                              {fromEndpoint.badgeLabel}
+                            </span>
+                          )}
+                        </span>
+                      ) : null}
                       <span className="font-mono text-ink-subtle">→</span>
                       {toClub ? (
                         <Link
@@ -126,11 +194,26 @@ export function FocusDetailCard({
                           <TeamCrest src={toClub.logoUrl} alt={toClub.canonicalCode} size={18} />
                           <span className="italic">{toClub.canonicalCode}</span>
                         </Link>
-                      ) : (
-                        <span className="text-ink-muted">离队/退役</span>
-                      )}
+                      ) : toEndpoint ? (
+                        <span className="inline-flex items-center gap-1">
+                          <span
+                            className={
+                              toEndpoint.isPelHistoricalSeat
+                                ? "font-bold text-ink"
+                                : "text-ink-muted"
+                            }
+                          >
+                            {toEndpoint.label}
+                          </span>
+                          {toEndpoint.badgeLabel && (
+                            <span className="border border-border-subtle bg-surface px-1 py-0.25 font-mono text-[9px] font-normal text-ink-muted">
+                              {toEndpoint.badgeLabel}
+                            </span>
+                          )}
+                        </span>
+                      ) : null}
                     </div>
-                    <span className="font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
+                    <span className="shrink-0 font-mono text-[11px] font-medium text-ink-secondary tabular-nums">
                       {activeTransfer.transferDate}
                     </span>
                   </div>
@@ -138,19 +221,43 @@ export function FocusDetailCard({
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
                       <div className="font-mono text-[10px] text-ink-muted">转会费</div>
-                      <div
-                        className="font-mono text-xs font-bold tabular-nums"
-                        style={{
-                          color: activeTransfer.isTopBid
-                            ? PEL_TOKENS.color.accentMarquee
-                            : PEL_TOKENS.color.inkPrimary,
-                        }}
-                      >
-                        {formatFeeCny(activeTransfer.feeCny)}
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="font-mono text-xs font-bold tabular-nums"
+                          style={{
+                            color: activeTransfer.isTopBid
+                              ? PEL_TOKENS.color.accentMarquee
+                              : activeTransfer.feeCny
+                                ? PEL_TOKENS.color.inkPrimary
+                                : PEL_TOKENS.color.inkMuted,
+                          }}
+                        >
+                          {formatTransferFeeDisplay({
+                            feeCny: activeTransfer.feeCny,
+                            transferType: activeTransfer.transferType,
+                            isTopBid: activeTransfer.isTopBid,
+                          })}
+                        </span>
+                        {isCommunityReportedFee(
+                          activeTransfer.feeSource,
+                          activeTransfer.feeCny,
+                        ) && (
+                          <span
+                            title={activeTransfer.feeSourceNote ?? "多方媒体报道转会费"}
+                            className="border border-border-default bg-surface-muted px-1 py-0.5 font-mono text-[9px] font-semibold text-ink-secondary"
+                          >
+                            媒报
+                          </span>
+                        )}
                       </div>
+                      {activeShowFeeNote && activeTransfer.feeSourceNote && (
+                        <p className="mt-0.5 text-[10px] leading-snug text-ink-muted">
+                          {activeTransfer.feeSourceNote}
+                        </p>
+                      )}
                     </div>
                     <div>
-                      <div className="font-mono text-[10px] text-ink-muted">赛季 / 类型</div>
+                      <div className="font-mono text-[10px] text-ink-muted">赛季 / 变动类型</div>
                       <div className="text-xs font-medium text-ink">
                         {formatSeasonLabel(activeTransfer.seasonCode)} ·{" "}
                         {formatTransferType(activeTransfer.transferType)}
@@ -171,14 +278,14 @@ export function FocusDetailCard({
                 </div>
               ) : (
                 <p className="border-y border-border-subtle py-2 text-xs text-ink-muted">
-                  当前筛选条件下暂无该选手的可见转会边。
+                  当前筛选条件下暂无该成员的可见变动记录。
                 </p>
               )}
 
               {playerTransfers.length > 1 && (
                 <div className="flex flex-col gap-1">
                   <div className="font-mono text-[10px] tracking-wider text-ink-muted uppercase">
-                    生涯轨迹（共 {playerTransfers.length} 条）
+                    职业生涯变动轨迹（共 {playerTransfers.length} 条）
                   </div>
                   <div className="flex max-h-28 flex-col gap-1 overflow-y-auto pr-0.5">
                     {playerTransfers.map((tr) => {
@@ -186,20 +293,34 @@ export function FocusDetailCard({
                         ? franchiseById.get(tr.fromFranchiseId)
                         : null;
                       const tClub = tr.toFranchiseId ? franchiseById.get(tr.toFranchiseId) : null;
+                      const fLabel =
+                        fClub?.canonicalCode ??
+                        resolveTransferEndpointDisplay({
+                          direction: "from",
+                          externalTeam: tr.fromExternalTeam,
+                          transferType: tr.transferType,
+                        }).label;
+                      const tLabel =
+                        tClub?.canonicalCode ??
+                        resolveTransferEndpointDisplay({
+                          direction: "to",
+                          externalTeam: tr.toExternalTeam,
+                          transferType: tr.transferType,
+                        }).label;
                       const isCurrent = activeTransfer?.id === tr.id;
                       return (
                         <button
                           key={tr.id}
                           type="button"
                           onClick={() => onSelectTransfer(tr.id, focusedPlayer.id)}
-                          className={`flex cursor-pointer items-center justify-between px-2 py-1 text-left text-[11px] transition-colors ${
+                          className={`flex cursor-pointer items-center justify-between gap-2 px-2 py-1 text-left text-[11px] transition-colors ${
                             isCurrent
                               ? "bg-ink text-surface"
                               : "bg-surface text-ink-secondary hover:bg-surface-muted"
                           }`}
                         >
                           <span className="truncate font-medium">
-                            {fClub?.canonicalCode ?? "FA"} → {tClub?.canonicalCode ?? "FA"}
+                            {fLabel} → {tLabel}
                           </span>
                           <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
                             {tr.isTopBid && (
@@ -222,7 +343,9 @@ export function FocusDetailCard({
                   href={`/players/${focusedPlayer.id}`}
                   className="flex-1 bg-ink px-3 py-1.5 text-center text-xs font-semibold text-surface transition-opacity hover:opacity-90"
                 >
-                  查看选手完整档案 →
+                  {focusedPlayer.primaryRole === "player"
+                    ? "查看选手完整档案 →"
+                    : "查看成员完整档案 →"}
                 </Link>
                 {(toClub ?? fromClub) && (
                   <Link
@@ -245,17 +368,14 @@ export function FocusDetailCard({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-base font-extrabold italic tracking-tight text-ink">
-                        {focusedFranchise.canonicalCode}
-                      </span>
-                      {focusedFranchise.homeCity && (
-                        <span className="bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-                          {focusedFranchise.homeCity}
-                        </span>
-                      )}
+                      <ClubName
+                        nameZh={focusedFranchise.canonicalNameZh}
+                        code={focusedFranchise.canonicalCode}
+                        className="truncate pr-1 text-base font-extrabold italic tracking-tight text-ink"
+                      />
                     </div>
                     <p className="truncate text-xs text-ink-muted">
-                      {focusedFranchise.canonicalNameZh} · {focusedFranchise.canonicalNameEn}
+                      {focusedFranchise.canonicalNameEn}
                     </p>
                   </div>
                 </div>
@@ -272,7 +392,7 @@ export function FocusDetailCard({
 
               <div className="grid grid-cols-3 gap-2 border-y border-border-subtle py-2.5 font-mono">
                 <div>
-                  <div className="text-[10px] text-ink-muted">转会边数</div>
+                  <div className="text-[10px] text-ink-muted">变动记录</div>
                   <div className="text-sm font-bold text-ink tabular-nums">
                     {franchiseTransferCount}
                   </div>

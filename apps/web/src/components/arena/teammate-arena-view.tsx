@@ -16,6 +16,7 @@ import type {
   TeammateGraphResponse,
 } from "@pel/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PlayerAvatar } from "@/components/player-avatar";
 import { useCanvasStore } from "@/stores/canvas-store";
 import type { ForceWorkerInMessage, ForceWorkerOutMessage } from "@/workers/force-layout-protocol";
 import { TeammateDetailCard } from "./teammate-detail-card";
@@ -398,6 +399,17 @@ export function TeammateArenaView({
           }}
         >
           <div className="flex items-center gap-1.5 font-semibold text-ink">
+            <PlayerAvatar
+              src={hoverNodeTip.node.avatarUrl}
+              handle={hoverNodeTip.node.handle}
+              ringColor={
+                hoverNodeTip.node.primaryFranchiseId
+                  ? (franchiseById.get(hoverNodeTip.node.primaryFranchiseId)?.brandColor ??
+                    undefined)
+                  : undefined
+              }
+              size={20}
+            />
             <span>{hoverNodeTip.node.handle}</span>
             {hoverNodeTip.node.realNameZh && (
               <span className="text-[10px] font-normal text-ink-muted">

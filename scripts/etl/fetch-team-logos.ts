@@ -660,10 +660,10 @@ function buildLogoManifestMarkdown(params: {
   const fallbackCount = params.entries.length - officialCount;
 
   const lines: string[] = [
-    "# PEL 20 支俱乐部官方队标资产清单（Logo Manifest）",
+    `# PEL ${params.entries.length} 支俱乐部官方队标资产清单（Logo Manifest）`,
     "",
     `- **生成时间**：\`${new Date().toISOString()}\``,
-    `- **资产覆盖**：官方真实队标 \`${officialCount}/20\`，占位兜底 \`${fallbackCount}/20\``,
+    `- **资产覆盖**：官方真实队标 \`${officialCount}/${params.entries.length}\`，占位兜底 \`${fallbackCount}/${params.entries.length}\``,
     `- **本次网络统计**：imageinfo API 请求 \`${params.apiRequests}\` 次、图片下载 \`${params.imageDownloads}\` 次、本地缓存命中 \`${params.cacheHits}\` 次`,
     "",
     "| # | 俱乐部 | 代码 | Liquipedia `File:` 原名 | 最终本地路径 | 文件大小 | 状态 | 备注 |",
@@ -695,7 +695,9 @@ async function main(): Promise<void> {
   const { forceRefresh } = parseCliArgs(process.argv.slice(2));
   await mkdir(LOGOS_DIR, { recursive: true });
 
-  console.log(`[fetch-team-logos] Loading 20 PEL team pages (refresh=${forceRefresh})...`);
+  console.log(
+    `[fetch-team-logos] Loading ${PEL_FRANCHISES.length} PEL team pages (refresh=${forceRefresh})...`,
+  );
   const wikiClient = new LiquipediaEtlClient({ cacheDir: CACHE_DIR, forceRefresh: false });
   const teamPages = await wikiClient.fetchPagesBatch(PEL_FRANCHISES.map((f) => f.liquipediaPage));
 
@@ -828,7 +830,7 @@ async function main(): Promise<void> {
   await syncFranchiseLogoUrlsToDb(manifestEntries);
   const officialCount = manifestEntries.filter((e) => e.status === "official").length;
   console.log(
-    `[fetch-team-logos] Done! Official logos: ${officialCount}/20. Updated PostgreSQL franchises.logo_url & wrote ${MANIFEST_PATH}`,
+    `[fetch-team-logos] Done! Official logos: ${officialCount}/${PEL_FRANCHISES.length}. Updated PostgreSQL franchises.logo_url & wrote ${MANIFEST_PATH}`,
   );
 }
 

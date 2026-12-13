@@ -1,0 +1,211 @@
+{
+  "$comment": "经人工核实的 Liquipedia 原始词条漏标/误标修正表（包含外租类型修正、选秀大会类型修正，以及 2026 起官方隐藏价格后明确指定的当期标王）。入库时按 playerSlugOrHandle + transferDate 精确匹配覆写。",
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "playerSlugOrHandle": "野猫",
+      "transferDate": "2021-06-27",
+      "transferType": "draft",
+      "notes": "2021 首届 PEL 选秀大会标王（HYK1 → WBG，选秀价 103 万）"
+    },
+    {
+      "playerSlugOrHandle": "锁骨",
+      "transferDate": "2021-06-27",
+      "transferType": "draft",
+      "notes": "2021 首届 PEL 选秀大会（LGDy → PAI，选秀价 50 万）"
+    },
+    {
+      "playerSlugOrHandle": "97",
+      "transferDate": "2021-06-27",
+      "transferType": "draft",
+      "notes": "2021 首届 PEL 选秀大会（LGDy → TEC，选秀价 30 万）"
+    },
+    {
+      "playerSlugOrHandle": "六酱",
+      "transferDate": "2021-06-27",
+      "transferType": "draft",
+      "notes": "2021 首届 PEL 选秀大会（TECy → NV，选秀价 15 万）"
+    },
+    {
+      "playerSlugOrHandle": "Justin",
+      "transferDate": "2022-06-07",
+      "transferType": "draft",
+      "notes": "2022 PEL 夏季转会期 PEN 新秀标王（新秀通道 108 万加盟 TEC）"
+    },
+    {
+      "playerSlugOrHandle": "为歌",
+      "transferDate": "2025-06-16",
+      "transferType": "draft",
+      "notes": "2025 PEL 夏季选秀大会成交（LGD → TC，选秀价 150 万）"
+    },
+    {
+      "playerSlugOrHandle": "Qzz",
+      "transferDate": "2022-02-12",
+      "transferType": "loan",
+      "notes": "宝宝锁未成年期间由 Tianba 外租北美赛区 Nova Esports NA"
+    },
+    {
+      "playerSlugOrHandle": "Qzz",
+      "transferDate": "2022-06-20",
+      "transferType": "loan_return",
+      "notes": "北美赛区 Nova Esports NA 外租期满归队 Tianba"
+    },
+    {
+      "playerSlugOrHandle": "Qzz",
+      "transferDate": "2023-03-01",
+      "transferType": "loan",
+      "notes": "宝宝锁未成年期间由 Tianba 外租北美赛区（Nova Esports NA）"
+    },
+    {
+      "playerSlugOrHandle": "Qzz",
+      "transferDate": "2023-08-02",
+      "transferType": "loan_return",
+      "notes": "青稚0802生日快乐 · 年满18周岁外租归队"
+    },
+    {
+      "playerSlugOrHandle": "遗",
+      "transferDate": "2021-10-04",
+      "transferType": "internal_dispatch",
+      "notes": "宝宝锁未成年期间由 NV 内部外派至同公司海外分部 Nova Esports NA"
+    },
+    {
+      "playerSlugOrHandle": "遗",
+      "transferDate": "2023-03-19",
+      "transferType": "internal_return",
+      "notes": "结束同公司海外分部 Nova Esports NA 征战，归队 NV"
+    },
+    {
+      "playerSlugOrHandle": "Ydd (Liu Bo)",
+      "transferDate": "2021-10-04",
+      "transferType": "internal_dispatch",
+      "notes": "宝宝锁未成年期间由 NV 内部外派至同公司海外分部 Nova Esports NA"
+    },
+    {
+      "playerSlugOrHandle": "Ydd (Liu Bo)",
+      "transferDate": "2022-01-27",
+      "transferType": "permanent",
+      "notes": "原 NV 内部外派至同公司海外分部 Nova Esports NA，以 45 万转会费正式转会加盟 Tianba"
+    },
+    {
+      "playerSlugOrHandle": "Koi",
+      "transferDate": "2022-02-12",
+      "transferType": "internal_dispatch",
+      "notes": "宝宝锁未成年期间由 NV 内部外派至同公司海外分部 Nova Esports NA"
+    },
+    {
+      "playerSlugOrHandle": "Koi",
+      "transferDate": "2024-06-16",
+      "transferType": "loan_return",
+      "notes": "海外宝宝锁外租历练期满归队 NV"
+    },
+    {
+      "playerSlugOrHandle": "Memory",
+      "transferDate": "2021-03-16",
+      "transferType": "loan",
+      "notes": "宝宝锁未成年期间由 PAI 外租/外派至海外赛区 Nova Esports NA 参赛"
+    },
+    {
+      "playerSlugOrHandle": "稀",
+      "transferDate": "2026-06-19",
+      "transferType": "loan",
+      "notes": "外租/外派至海外赛区 ABC Esports 参赛"
+    },
+    {
+      "playerSlugOrHandle": "花花",
+      "transferDate": "2026-01-11",
+      "isTopBid": true,
+      "feeSourceNote": "多方一致（2026 春标王/约 400 万）：挂牌价 400 万，微博/虎扑/豆瓣一致报道 AG 约 400 万买断"
+    },
+    {
+      "playerSlugOrHandle": "龙崽",
+      "transferDate": "2026-05-18",
+      "isTopBid": true,
+      "feeSourceNote": "官方/多方媒报认证 2026 夏季转会期三位标王之一（官方全程隐藏价格，具体金额未公开）"
+    },
+    {
+      "playerSlugOrHandle": "苏楠",
+      "transferDate": "2026-05-18",
+      "isTopBid": true,
+      "feeSourceNote": "官方/多方媒报认证 2026 夏季转会期三位标王之一（官方全程隐藏价格，具体金额未公开）"
+    },
+    {
+      "playerSlugOrHandle": "SuKi",
+      "transferDate": "2026-05-18",
+      "isTopBid": true,
+      "feeSourceNote": "官方/多方媒报认证 2026 夏季转会期三位标王之一（官方全程隐藏价格，具体金额未公开）"
+    },
+    {
+      "playerSlugOrHandle": "北斋",
+      "transferDate": "2024-01-18",
+      "matchFromFranchiseId": "kone",
+      "drop": true,
+      "notes": "KONE 延迟发布的租借期满告别公告，与 2023-12-30 KONE→WBG 租借归队及 2024-01-19 WBG→TC 正式转会重复"
+    },
+    {
+      "playerSlugOrHandle": "旧爱",
+      "transferDate": "2026-05-18",
+      "matchFromFranchiseId": "tt",
+      "toFranchiseId": "rw",
+      "transferType": "permanent",
+      "notes": "广州TT人员变动公告 · 2026 夏季转会期加盟上海RW"
+    },
+    {
+      "playerSlugOrHandle": "属羊",
+      "transferDate": "2021-09-08",
+      "matchFromFranchiseId": "rsg",
+      "drop": true,
+      "notes": "Liquipedia 原始词条误将 RNG 选手属羊重复粘贴至同日 RSG Inactive 行，去重保留 RNG 记录"
+    },
+    {
+      "playerSlugOrHandle": "A6",
+      "transferDate": "2021-11-28",
+      "matchFromFranchiseId": "yql",
+      "fromFranchiseId": "tg",
+      "toFranchiseId": "yql",
+      "transferType": "loan_return",
+      "notes": "2021 S4 租借期满由 TG 归队 YQL"
+    },
+    {
+      "playerSlugOrHandle": "小帅",
+      "transferDate": "2021-10-19",
+      "matchFromFranchiseId": "tg",
+      "matchToFranchiseId": null,
+      "drop": true,
+      "notes": "TG 整体更名/并入 TT 同日的冗余 Inactive 解绑行，与同日 TG→TT 整队转入重复"
+    },
+    {
+      "playerSlugOrHandle": "Remember",
+      "transferDate": "2022-12-21",
+      "matchFromFranchiseId": "smg",
+      "matchToFranchiseId": null,
+      "drop": true,
+      "notes": "SMG 整体并入深圳Wolves同日的冗余 Inactive 解绑行，与同日 SMG→Wolves 整队转入重复"
+    },
+    {
+      "playerSlugOrHandle": "飞呀飞",
+      "transferDate": "2025-05-19",
+      "matchFromFranchiseId": "elg",
+      "matchToFranchiseId": null,
+      "drop": true,
+      "notes": "与同日加盟 ETK 公告合并为连续的 ELG→ETK 转会边"
+    },
+    {
+      "playerSlugOrHandle": "飞呀飞",
+      "transferDate": "2025-05-19",
+      "matchToFranchiseId": "etk",
+      "fromFranchiseId": "elg",
+      "transferType": "permanent",
+      "notes": "2025 PEN 赛季由 ELG 转入 ETK（合并同日离队与入队公告）"
+    },
+    {
+      "playerSlugOrHandle": "Yebaiixi",
+      "transferDate": "2024-08-18",
+      "matchToFranchiseId": "elg",
+      "fromFranchiseId": "vs",
+      "toFranchiseId": "elg",
+      "transferType": "loan",
+      "notes": "2024 PEN 秋季赛由江苏VS外租至 ELG 参赛"
+    }
+  ],
+  "supplementalTransfers": []
+}

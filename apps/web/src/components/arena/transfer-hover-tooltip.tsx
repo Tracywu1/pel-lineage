@@ -1,7 +1,15 @@
 "use client";
 
-import { formatCanvasFee, type Point2D, type TimelineTransferEdgeLayout } from "@pel/graph-engine";
+import type { Point2D, TimelineTransferEdgeLayout } from "@pel/graph-engine";
 import { formatSeasonLabel, type GraphFranchise, PEL_TOKENS } from "@pel/shared";
+import {
+  formatTransferFeeDisplay,
+  formatTransferType,
+  isCommunityReportedFee,
+  isHighValueNonTopBid,
+  resolveTransferEndpointDisplay,
+  shouldShowFeeSourceNote,
+} from "@/lib/format";
 
 interface TransferHoverTooltipProps {
   edge: TimelineTransferEdgeLayout | null;
@@ -11,11 +19,11 @@ interface TransferHoverTooltipProps {
   franchiseById: ReadonlyMap<string, GraphFranchise>;
 }
 
-const TOOLTIP_WIDTH_EST = 216;
-const TOOLTIP_HEIGHT_EST = 78;
+const TOOLTIP_WIDTH_EST = 248;
+const TOOLTIP_HEIGHT_EST = 96;
 
 /**
- * Minimal high-contrast hover tooltip following the pointer over Canvas2D transfer curves.
+ * Minimal high-contrast hover tooltip following the pointer over Canvas2D movement curves.
  * Pure white surface + 1px sharp border + tabular-nums (NO neon glow, NO 45° chamfer).
  */
 export function TransferHoverTooltip({
@@ -31,8 +39,34 @@ export function TransferHoverTooltip({
 
   const fromClub = edge.fromFranchiseId ? franchiseById.get(edge.fromFranchiseId) : null;
   const toClub = edge.toFranchiseId ? franchiseById.get(edge.toFranchiseId) : null;
+  const fromFallback = !fromClub
+    ? resolveTransferEndpointDisplay({
+        direction: "from",
+        externalTeam: edge.transfer.fromExternalTeam,
+        transferType: edge.transfer.transferType,
+      })
+    : null;
+  const toFallback = !toClub
+    ? resolveTransferEndpointDisplay({
+        direction: "to",
+        externalTeam: edge.transfer.toExternalTeam,
+        transferType: edge.transfer.transferType,
+      })
+    : null;
+
   const playerHandle = edge.player?.currentHandle ?? edge.transfer.playerId;
-  const feeText = formatCanvasFee(edge.transfer.feeCny) ?? "未公开";
+  const feeText = formatTransferFeeDisplay({
+    feeCny: edge.transfer.feeCny,
+    transferType: edge.transfer.transferType,
+    isTopBid: edge.transfer.isTopBid,
+  });
+  const isHighValue = isHighValueNonTopBid(edge.transfer.isTopBid, edge.transfer.feeCny);
+  const showNote = shouldShowFeeSourceNote({
+    feeSource: edge.transfer.feeSource,
+    feeCny: edge.transfer.feeCny,
+    isTopBid: edge.transfer.isTopBid,
+    feeSourceNote: edge.transfer.feeSourceNote,
+  });
 
   const clampedX = Math.max(12, Math.min(viewportWidth - TOOLTIP_WIDTH_EST - 12, screenPos.x + 14));
   const clampedY = Math.max(
@@ -43,7 +77,7 @@ export function TransferHoverTooltip({
   return (
     <div
       role="tooltip"
-      className="pointer-events-none fixed z-30 min-w-[184px] max-w-[240px] border bg-surface-elevated px-2.5 py-2 text-ink shadow-xs"
+      className="pointer-events-none fixed z-30 min-w-[200px] max-w-[264px] border bg-surface-elevated px-2.5 py-2 text-ink shadow-xs"
       style={{
         left: clampedX,
         top: clampedY,
@@ -56,35 +90,57 @@ export function TransferHoverTooltip({
         <span className="truncate text-xs font-extrabold tracking-tight text-ink">
           {playerHandle}
         </span>
-        {edge.transfer.isTopBid && (
+        {edge.transfer.isTopBid ? (
           <span
             className="shrink-0 px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase"
             style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
           >
-            标王
+            当期标王
           </span>
-        )}
+        ) : isHighValue ? (
+          <span className="shrink-0 border border-border-strong bg-surface-muted px-1 py-0.5 font-mono text-[9px] font-bold text-ink">
+            重磅转会
+          </span>
+        ) : null}
       </div>
 
-      <div className="mt-1 flex items-center gap-1 font-mono text-[11px] font-semibold text-ink-secondary">
-        <span>{fromClub?.canonicalCode ?? "自由人"}</span>
+      <div className="mt-1 flex flex-wrap items-center gap-1 font-mono text-[11px] font-semibold text-ink-secondary">
+        <span>{fromClub?.canonicalCode ?? fromFallback?.label ?? "自由身"}</span>
         <span className="text-ink-subtle">→</span>
-        <span>{toClub?.canonicalCode ?? "离队"}</span>
+        <span>{toClub?.canonicalCode ?? toFallback?.label ?? "离队"}</span>
       </div>
 
       <div className="mt-1 flex items-center justify-between gap-3 border-t border-border-subtle pt-1 font-mono text-[10px] tabular-nums">
-        <span className="text-ink-muted">{formatSeasonLabel(edge.transfer.seasonCode)}</span>
-        <span
-          className="font-bold"
-          style={{
-            color: edge.transfer.isTopBid
-              ? PEL_TOKENS.color.accentMarquee
-              : PEL_TOKENS.color.inkPrimary,
-          }}
-        >
-          {feeText}
+        <span className="truncate text-ink-muted">
+          {formatSeasonLabel(edge.transfer.seasonCode)} ·{" "}
+          {formatTransferType(edge.transfer.transferType)}
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          <span
+            className="font-bold"
+            style={{
+              color: edge.transfer.isTopBid
+                ? PEL_TOKENS.color.accentMarquee
+                : edge.transfer.feeCny
+                  ? PEL_TOKENS.color.inkPrimary
+                  : PEL_TOKENS.color.inkMuted,
+            }}
+          >
+            {feeText}
+          </span>
+          {isCommunityReportedFee(edge.transfer.feeSource, edge.transfer.feeCny) && (
+            <span className="border border-border-default bg-surface-muted px-1 py-0.25 text-[8px] font-semibold text-ink-secondary">
+              媒报
+            </span>
+          )}
         </span>
       </div>
+
+      {showNote && edge.transfer.feeSourceNote && (
+        <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-ink-muted">
+          {edge.transfer.feeSourceNote}
+        </p>
+      )}
     </div>
   );
 }

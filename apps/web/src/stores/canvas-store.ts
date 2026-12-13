@@ -53,7 +53,7 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
   filterOnlyTopBid: false,
   showStaffTransfers: false,
   optimizeLaneOrder: true,
-  minimapCollapsed: false,
+  minimapCollapsed: true,
   isCommandOpen: false,
 
   teammateFocusedPlayerId: null,

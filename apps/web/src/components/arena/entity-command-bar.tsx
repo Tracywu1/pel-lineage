@@ -9,6 +9,8 @@ import {
 } from "@pel/shared";
 import { Command } from "cmdk";
 import { useEffect, useRef, useState } from "react";
+import { ClubName } from "@/components/club-name";
+import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
 import { formatRoleLabel } from "@/lib/format";
 
@@ -185,17 +187,14 @@ export function EntityCommandBar({
                       className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-2 text-xs text-ink data-[selected=true]:bg-surface-muted"
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        {hit.currentFranchise ? (
-                          <TeamCrest
-                            src={hit.currentFranchise.logoUrl}
-                            alt={hit.currentFranchise.canonicalCode}
-                            size={18}
-                          />
-                        ) : (
-                          <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-surface-muted font-mono text-[9px] font-bold text-ink-muted">
-                            FA
-                          </span>
-                        )}
+                        <PlayerAvatar
+                          src={hit.avatarUrl}
+                          handle={hit.label}
+                          ringColor={
+                            hit.currentFranchise?.brandColor ?? PEL_TOKENS.color.inkSecondary
+                          }
+                          size={22}
+                        />
                         <span className="truncate font-semibold text-ink">{hit.label}</span>
                         {hit.subtitle && (
                           <span className="truncate text-[11px] text-ink-muted">
@@ -228,7 +227,7 @@ export function EntityCommandBar({
 
               {franchiseHits.length > 0 && (
                 <Command.Group
-                  heading={query.trim().length === 0 ? "PEL 俱乐部席位" : "俱乐部匹配"}
+                  heading={query.trim().length === 0 ? "PEL 俱乐部" : "俱乐部匹配"}
                   className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted [&_[cmdk-group-heading]]:uppercase"
                 >
                   {franchiseHits.map((hit) => (
@@ -240,11 +239,14 @@ export function EntityCommandBar({
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <TeamCrest src={hit.logoUrl} alt={hit.label} size={20} />
-                        <span className="font-extrabold italic text-ink">{hit.canonicalCode}</span>
-                        <span className="truncate font-medium text-ink-secondary">{hit.label}</span>
+                        <ClubName
+                          nameZh={hit.label}
+                          code={hit.canonicalCode}
+                          className="truncate pr-1 font-extrabold italic text-ink"
+                        />
                       </div>
                       <span className="shrink-0 font-mono text-[10px] text-ink-muted">
-                        {hit.homeCity ?? "PEL"}
+                        PEL 俱乐部
                       </span>
                     </Command.Item>
                   ))}

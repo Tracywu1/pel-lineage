@@ -11,9 +11,10 @@ import {
   type GraphSeason,
   type GraphTeamIdentity,
   type GraphTransfer,
+  isOfficialPelSeasonCode,
+  OFFICIAL_PEL_SEASONS,
   type PlayerProfileResponse,
   type PlayerTransferItem,
-  parseSeasonSortKey,
   type SeasonTeammatesGroup,
   type TeamChampionshipItem,
   type TeammateGraphEdge,
@@ -149,16 +150,11 @@ export async function getTransferGraphData(): Promise<TransferGraphResponse> {
       championshipTitle: row.championshipTitle ?? null,
     }));
 
-  const seasonCodeSet = new Set<string>();
-  for (const tr of transferRows) {
-    seasonCodeSet.add(tr.seasonCode);
-  }
-  const sortedSeasonCodes = [...seasonCodeSet].sort(compareSeasonCodes);
-  const graphSeasons: GraphSeason[] = sortedSeasonCodes.map((code, order) => ({
-    code,
-    label: formatSeasonLabel(code),
-    year: parseSeasonSortKey(code).year,
-    order,
+  const graphSeasons: GraphSeason[] = OFFICIAL_PEL_SEASONS.map((season) => ({
+    code: season.code,
+    label: season.label,
+    year: season.year,
+    order: season.order,
   }));
 
   const graphPlayers: GraphPlayer[] = playerRows.map((row) => ({
@@ -171,6 +167,7 @@ export async function getTransferGraphData(): Promise<TransferGraphResponse> {
     primaryRole: row.primaryRole,
     status: row.status,
     currentFranchiseId: row.currentFranchiseId ?? null,
+    avatarUrl: row.avatarUrl ?? null,
   }));
 
   const graphTransfers: GraphTransfer[] = transferRows.map((row) => ({
@@ -178,6 +175,8 @@ export async function getTransferGraphData(): Promise<TransferGraphResponse> {
     playerId: row.playerId,
     fromFranchiseId: row.fromFranchiseId ?? null,
     toFranchiseId: row.toFranchiseId ?? null,
+    fromExternalTeam: row.fromExternalTeam ?? null,
+    toExternalTeam: row.toExternalTeam ?? null,
     transferDate: row.transferDate,
     rawDateText: row.rawDateText,
     datePrecision: row.datePrecision,
@@ -187,6 +186,8 @@ export async function getTransferGraphData(): Promise<TransferGraphResponse> {
     roleFrom: row.roleFrom ?? null,
     roleTo: row.roleTo ?? null,
     feeCny: row.feeCny ?? null,
+    feeSource: row.feeSource ?? "undisclosed",
+    feeSourceNote: row.feeSourceNote ?? null,
     isTopBid: row.isTopBid,
     sourceUrl: row.sourceUrl ?? null,
     notes: row.notes ?? null,
@@ -239,6 +240,8 @@ export async function getPlayerProfileById(
     playerId: row.playerId,
     fromFranchiseId: row.fromFranchiseId ?? null,
     toFranchiseId: row.toFranchiseId ?? null,
+    fromExternalTeam: row.fromExternalTeam ?? null,
+    toExternalTeam: row.toExternalTeam ?? null,
     transferDate: row.transferDate,
     rawDateText: row.rawDateText,
     datePrecision: row.datePrecision,
@@ -248,6 +251,8 @@ export async function getPlayerProfileById(
     roleFrom: row.roleFrom ?? null,
     roleTo: row.roleTo ?? null,
     feeCny: row.feeCny ?? null,
+    feeSource: row.feeSource ?? "undisclosed",
+    feeSourceNote: row.feeSourceNote ?? null,
     isTopBid: row.isTopBid,
     sourceUrl: row.sourceUrl ?? null,
     notes: row.notes ?? null,
@@ -274,6 +279,7 @@ export async function getPlayerProfileById(
         playerId: players.id,
         currentHandle: players.currentHandle,
         realNameZh: players.realNameZh,
+        avatarUrl: players.avatarUrl,
       })
       .from(seasonRosters)
       .innerJoin(players, eq(seasonRosters.playerId, players.id))
@@ -297,6 +303,7 @@ export async function getPlayerProfileById(
             currentHandle: string;
             realNameZh: string | null;
             role: typeof playerRow.primaryRole;
+            avatarUrl: string | null;
           }
         >;
       }
@@ -322,6 +329,7 @@ export async function getPlayerProfileById(
           currentHandle: row.currentHandle,
           realNameZh: row.realNameZh ?? null,
           role: row.role,
+          avatarUrl: row.avatarUrl ?? null,
         });
       }
     }
@@ -365,6 +373,7 @@ export async function getPlayerProfileById(
       primaryRole: playerRow.primaryRole,
       status: playerRow.status,
       currentFranchiseId: playerRow.currentFranchiseId ?? null,
+      avatarUrl: playerRow.avatarUrl ?? null,
       currentFranchise: playerRow.currentFranchiseId
         ? (franchiseSummaryMap.get(playerRow.currentFranchiseId) ?? null)
         : null,
@@ -409,6 +418,7 @@ export async function getTeamProfileById(franchiseId: string): Promise<TeamProfi
           playerHandle: players.currentHandle,
           playerRealNameZh: players.realNameZh,
           playerRole: players.primaryRole,
+          playerAvatarUrl: players.avatarUrl,
         })
         .from(transfers)
         .innerJoin(players, eq(transfers.playerId, players.id))
@@ -454,6 +464,7 @@ export async function getTeamProfileById(franchiseId: string): Promise<TeamProfi
     realNamePinyin: p.realNamePinyin ?? null,
     primaryRole: p.primaryRole,
     status: p.status,
+    avatarUrl: p.avatarUrl ?? null,
   }));
 
   const enrichedTransfers: TeamTransferItem[] = teamTransferRows.map((row) => {
@@ -467,6 +478,8 @@ export async function getTeamProfileById(franchiseId: string): Promise<TeamProfi
       playerId: tr.playerId,
       fromFranchiseId: tr.fromFranchiseId ?? null,
       toFranchiseId: tr.toFranchiseId ?? null,
+      fromExternalTeam: tr.fromExternalTeam ?? null,
+      toExternalTeam: tr.toExternalTeam ?? null,
       transferDate: tr.transferDate,
       rawDateText: tr.rawDateText,
       datePrecision: tr.datePrecision,
@@ -476,6 +489,8 @@ export async function getTeamProfileById(franchiseId: string): Promise<TeamProfi
       roleFrom: tr.roleFrom ?? null,
       roleTo: tr.roleTo ?? null,
       feeCny: tr.feeCny ?? null,
+      feeSource: tr.feeSource ?? "undisclosed",
+      feeSourceNote: tr.feeSourceNote ?? null,
       isTopBid: tr.isTopBid,
       sourceUrl: tr.sourceUrl ?? null,
       notes: tr.notes ?? null,
@@ -485,6 +500,7 @@ export async function getTeamProfileById(franchiseId: string): Promise<TeamProfi
         currentHandle: row.playerHandle,
         realNameZh: row.playerRealNameZh ?? null,
         primaryRole: row.playerRole,
+        avatarUrl: row.playerAvatarUrl ?? null,
       },
       fromFranchise: tr.fromFranchiseId
         ? (franchiseSummaryMap.get(tr.fromFranchiseId) ?? null)
@@ -590,6 +606,7 @@ export async function searchPelEntities(
         currentFranchise: p.currentFranchiseId
           ? (franchiseSummaryMap.get(p.currentFranchiseId) ?? null)
           : null,
+        avatarUrl: p.avatarUrl ?? null,
         hasTopBid: true,
       });
     }
@@ -739,6 +756,7 @@ export async function searchPelEntities(
       currentFranchise: p.currentFranchiseId
         ? (franchiseSummaryMap.get(p.currentFranchiseId) ?? null)
         : null,
+      avatarUrl: p.avatarUrl ?? null,
       hasTopBid: topBidPlayerSet.has(p.id),
     };
     scoredItems.push({ score: candidate.score, item: hit });
@@ -809,7 +827,11 @@ export async function getTeammateGraphData(): Promise<TeammateGraphResponse> {
   const playerFranchiseSeasons = new Map<string, Map<string, string[]>>();
 
   for (const row of playerRosterRows) {
-    if (!playerById.has(row.playerId) || !franchiseById.has(row.franchiseId)) {
+    if (
+      !playerById.has(row.playerId) ||
+      !franchiseById.has(row.franchiseId) ||
+      !isOfficialPelSeasonCode(row.seasonCode)
+    ) {
       continue;
     }
 
@@ -922,11 +944,13 @@ export async function getTeammateGraphData(): Promise<TeammateGraphResponse> {
     }
     targetSet.add(acc.source);
 
+    const distinctSeasonCount = new Set(sharedStints.map((stint) => stint.seasonCode)).size;
+
     edges.push({
       id: edgeId,
       source: acc.source,
       target: acc.target,
-      sharedSeasonsCount: sharedStints.length,
+      sharedSeasonsCount: distinctSeasonCount,
       sharedStints,
     });
   }
@@ -986,6 +1010,7 @@ export async function getTeammateGraphData(): Promise<TeammateGraphResponse> {
       id: p.id,
       handle: p.currentHandle,
       realNameZh: p.realNameZh ?? null,
+      avatarUrl: p.avatarUrl ?? null,
       aliases: dedupAliases,
       currentFranchiseId: p.currentFranchiseId ?? null,
       primaryFranchiseId,

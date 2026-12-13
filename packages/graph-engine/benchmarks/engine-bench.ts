@@ -202,6 +202,7 @@ function buildSyntheticStressDataset(laneCount = 30, edgeCount = 5000): Transfer
     primaryRole: "player",
     status: "active",
     currentFranchiseId: franchises[idx % laneCount]?.id ?? null,
+    avatarUrl: null,
   }));
 
   const transfers: GraphTransfer[] = [];
@@ -245,6 +246,8 @@ function buildSyntheticStressDataset(laneCount = 30, edgeCount = 5000): Transfer
       playerId: player.id,
       fromFranchiseId: fromClub.id,
       toFranchiseId: toClub.id,
+      fromExternalTeam: null,
+      toExternalTeam: null,
       transferDate: `${season.year}-${month}-${day}`,
       rawDateText: `${season.year}-${month}-${day}`,
       datePrecision: "day",
@@ -254,6 +257,8 @@ function buildSyntheticStressDataset(laneCount = 30, edgeCount = 5000): Transfer
       roleFrom: "player",
       roleTo: "player",
       feeCny,
+      feeSource: feeCny ? "official" : "undisclosed",
+      feeSourceNote: null,
       isTopBid,
       sourceUrl: null,
       notes: null,
