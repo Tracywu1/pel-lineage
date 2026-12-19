@@ -98,13 +98,13 @@ describe("Quadtree spatial index", () => {
         meta: "marquee-top",
       },
       {
-        id: "focused-player",
+        id: "focused-entity",
         anchorX: 302,
         anchorY: 201,
         width: 88,
         height: 18,
         priority: 1000,
-        meta: "focused-player",
+        meta: "focused-entity",
       },
     ];
 
@@ -125,7 +125,7 @@ describe("Quadtree spatial index", () => {
     const placedIds = new Set(result.placed.map((p) => p.id));
 
     // Highest priority labels must win placement
-    expect(placedIds.has("focused-player")).toBe(true);
+    expect(placedIds.has("focused-entity")).toBe(true);
     expect(placedIds.has("marquee-top")).toBe(true);
     expect(result.skippedCount).toBeGreaterThan(0);
 

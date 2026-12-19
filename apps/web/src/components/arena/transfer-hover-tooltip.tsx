@@ -1,7 +1,8 @@
 "use client";
 
-import type { Point2D, TimelineTransferEdgeLayout } from "@pel/graph-engine";
+import type { Point2D } from "@pel/graph-engine";
 import { formatSeasonLabel, type GraphFranchise, PEL_TOKENS } from "@pel/shared";
+import type { TimelineTransferEdgeLayout } from "@/adapters/_legacy-bridge";
 import {
   formatTransferFeeDisplay,
   formatTransferType,

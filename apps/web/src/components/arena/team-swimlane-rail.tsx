@@ -1,13 +1,13 @@
 "use client";
 
+import type { CameraState } from "@pel/graph-engine";
+import { PEL_TOKENS } from "@pel/shared";
 import {
-  type CameraState,
   LANE_HEADER_WIDTH,
   LANE_HEIGHT,
   RULER_HEIGHT,
   type TimelineLaneLayout,
-} from "@pel/graph-engine";
-import { PEL_TOKENS } from "@pel/shared";
+} from "@/adapters/_legacy-bridge";
 import { ClubName } from "@/components/club-name";
 import { TeamCrest } from "@/components/team-crest";
 

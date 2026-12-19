@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  buildTimelineLayout,
-  type CameraState,
-  type Point2D,
-  TimelineCanvasRenderer,
-  type TimelineTransferEdgeLayout,
-} from "@pel/graph-engine";
+import type { CameraState, Point2D } from "@pel/graph-engine";
 import {
   type GraphFranchise,
   type GraphPlayer,
@@ -20,6 +14,11 @@ import {
 } from "@pel/shared";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildTimelineLayout,
+  TimelineCanvasRenderer,
+  type TimelineTransferEdgeLayout,
+} from "@/adapters/_legacy-bridge";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { ArenaMinimap } from "./arena-minimap";
 import { EntityCommandBar } from "./entity-command-bar";

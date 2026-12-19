@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  buildTeammateAdjacency,
-  ForceSimulation,
-  filterTeammateGraph,
-  findShortestTeammatePath,
-  formatCoStintEdgeBadge,
-  type Point2D,
-  TeammateCanvasRenderer,
-} from "@pel/graph-engine";
+import { computeDegreeNodeRadius, ForceSimulation, type Point2D } from "@pel/graph-engine";
 import type {
   FranchiseSummary,
   TeammateGraphEdge,
@@ -16,6 +8,14 @@ import type {
   TeammateGraphResponse,
 } from "@pel/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildTeammateAdjacency,
+  FEATURED_CENTER_PLAYER_ID,
+  filterTeammateGraph,
+  findShortestTeammatePath,
+  formatCoStintEdgeBadge,
+  TeammateCanvasRenderer,
+} from "@/adapters/_legacy-bridge";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { useCanvasStore } from "@/stores/canvas-store";
 import type { ForceWorkerInMessage, ForceWorkerOutMessage } from "@/workers/force-layout-protocol";
@@ -270,14 +270,15 @@ export function TeammateArenaView({
 
     const workerNodes = displayGraph.nodes.map((n) => ({
       id: n.id,
-      primaryFranchiseId: n.primaryFranchiseId,
-      teammateCount: n.teammateCount,
-      topBidCount: n.topBidCount,
+      clusterId: n.primaryFranchiseId,
+      degree: n.teammateCount,
+      radius: computeDegreeNodeRadius(n.teammateCount, n.topBidCount > 0 ? 1.2 : 0),
+      isCenterAnchor: n.id === FEATURED_CENTER_PLAYER_ID,
     }));
     const workerEdges = displayGraph.edges.map((e) => ({
       source: e.source,
       target: e.target,
-      sharedSeasonsCount: e.sharedSeasonsCount,
+      weight: e.sharedSeasonsCount,
     }));
 
     const runMainThreadFallback = () => {

@@ -5,11 +5,11 @@ import {
   computeMinimapMetrics,
   computeMinimapViewportRect,
   minimapPointToCameraState,
-  type TimelineLayoutResult,
   worldToMinimap,
 } from "@pel/graph-engine";
 import { PEL_TOKENS } from "@pel/shared";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { TimelineLayoutResult } from "@/adapters/_legacy-bridge";
 
 interface ArenaMinimapProps {
   layout: TimelineLayoutResult;
@@ -161,7 +161,10 @@ export function ArenaMinimap({
     }
 
     // 4. Viewport indicator box (ink-black border + subtle orange-red corner ticks)
-    const vpRect = computeMinimapViewportRect(camera, viewportWidth, viewportHeight, metrics);
+    const vpRect = computeMinimapViewportRect(camera, viewportWidth, viewportHeight, metrics, {
+      left: PEL_TOKENS.geometry.laneHeaderWidth,
+      top: PEL_TOKENS.geometry.rulerHeight,
+    });
     ctx.fillStyle = "rgba(13, 15, 18, 0.07)";
     ctx.fillRect(vpRect.x, vpRect.y, vpRect.width, vpRect.height);
 
@@ -206,6 +209,10 @@ export function ArenaMinimap({
         viewportWidth,
         viewportHeight,
         metrics,
+        {
+          left: PEL_TOKENS.geometry.laneHeaderWidth,
+          top: PEL_TOKENS.geometry.rulerHeight,
+        },
       );
       onNavigateCamera(nextCam, animated);
     },

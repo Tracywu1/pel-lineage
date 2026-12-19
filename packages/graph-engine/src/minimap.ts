@@ -1,39 +1,38 @@
-import { PEL_TOKENS } from "@pel/shared";
 import type { CameraState, Point2D, WorldBounds } from "./camera.js";
 
 export interface MinimapSize {
-  width: number;
-  height: number;
-  padding?: number;
+  readonly width: number;
+  readonly height: number;
+  readonly padding?: number;
 }
 
 export interface MinimapMetrics {
-  width: number;
-  height: number;
-  padding: number;
-  scale: number;
-  offsetX: number;
-  offsetY: number;
-  worldBounds: WorldBounds;
+  readonly width: number;
+  readonly height: number;
+  readonly padding: number;
+  readonly scale: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly worldBounds: WorldBounds;
 }
 
 export interface MinimapRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface ViewportInsets {
-  left?: number;
-  top?: number;
-  right?: number;
-  bottom?: number;
+  readonly left?: number;
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
 }
 
 const DEFAULT_INSETS: Required<ViewportInsets> = {
-  left: PEL_TOKENS.geometry.laneHeaderWidth,
-  top: PEL_TOKENS.geometry.rulerHeight,
+  left: 0,
+  top: 0,
   right: 0,
   bottom: 0,
 };
@@ -87,7 +86,7 @@ export function minimapToWorld(point: Point2D, metrics: MinimapMetrics): Point2D
 }
 
 /**
- * Projects the active Camera2D visible graph region (excluding left swimlane rail & top ruler)
+ * Projects the active Camera2D visible graph region (respecting optional screen-space insets)
  * into minimap pixel coordinates, clamped cleanly within the minimap frame.
  */
 export function computeMinimapViewportRect(
@@ -118,7 +117,6 @@ export function computeMinimapViewportRect(
   const rawW = Math.max(8, Math.abs(bottomRight.x - topLeft.x));
   const rawH = Math.max(8, Math.abs(bottomRight.y - topLeft.y));
 
-  // Clamp visibly inside minimap frame while keeping indicator legible
   const clampedX = Math.max(1, Math.min(metrics.width - 9, rawX));
   const clampedY = Math.max(1, Math.min(metrics.height - 9, rawY));
   const clampedRight = Math.max(clampedX + 8, Math.min(metrics.width - 1, rawX + rawW));

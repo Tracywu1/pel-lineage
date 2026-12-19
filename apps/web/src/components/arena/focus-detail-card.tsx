@@ -1,6 +1,5 @@
 "use client";
 
-import type { ClubFocusDirection } from "@pel/graph-engine";
 import {
   formatSeasonLabel,
   type GraphFranchise,
@@ -10,6 +9,7 @@ import {
 } from "@pel/shared";
 import Link from "next/link";
 import { useRef } from "react";
+import type { ClubFocusDirection } from "@/adapters/_legacy-bridge";
 import { ClubName } from "@/components/club-name";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";

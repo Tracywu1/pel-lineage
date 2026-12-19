@@ -1,8 +1,8 @@
 "use client";
 
-import type { ClubFilterMode } from "@pel/graph-engine";
 import type { FranchiseSummary, GraphSeason } from "@pel/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ClubFilterMode } from "@/adapters/_legacy-bridge";
 import { ClubName } from "@/components/club-name";
 import { TeamCrest } from "@/components/team-crest";
 

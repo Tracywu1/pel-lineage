@@ -1,54 +1,55 @@
 import type { WorldBounds } from "./camera.js";
 
 export interface ForceSimulationNodeInput {
-  id: string;
-  primaryFranchiseId: string | null;
-  teammateCount: number;
-  topBidCount?: number;
+  readonly id: string;
+  readonly clusterId?: string | null;
+  readonly radius?: number;
+  readonly mass?: number;
+  readonly degree?: number;
+  readonly isCenterAnchor?: boolean;
 }
 
 export interface ForceSimulationEdgeInput {
-  source: string;
-  target: string;
-  sharedSeasonsCount: number;
+  readonly source: string;
+  readonly target: string;
+  readonly weight: number;
+  readonly restLength?: number;
+  readonly stiffness?: number;
 }
 
 export interface ForceSimulationOptions {
   /** Negative Coulomb charge strength (default: -420) */
-  chargeStrength?: number;
+  readonly chargeStrength?: number;
   /** Barnes-Hut opening angle threshold (default: 0.78) */
-  theta?: number;
+  readonly theta?: number;
   /** Base Hooke spring rest distance in world units (default: 108) */
-  linkDistance?: number;
+  readonly linkDistance?: number;
   /** Base Hooke spring stiffness (default: 0.22) */
-  linkStrength?: number;
+  readonly linkStrength?: number;
   /** Weak centering gravity pull toward (0, 0) (default: 0.024) */
-  centerStrength?: number;
-  /** Gentle club-constellation anchor pull keeping dynasties visually coherent (default: 0.055) */
-  clusterStrength?: number;
+  readonly centerStrength?: number;
+  /** Gentle cluster-sector anchor pull keeping communities coherent (default: 0.055) */
+  readonly clusterStrength?: number;
   /** Extra world-space padding around colliding node circles (default: 11) */
-  collisionPadding?: number;
+  readonly collisionPadding?: number;
   /** Initial annealing temperature alpha (default: 1.0) */
-  alpha?: number;
+  readonly alpha?: number;
   /** Convergence threshold below which simulation sleeps (default: 0.004) */
-  alphaMin?: number;
+  readonly alphaMin?: number;
   /** Exponential annealing decay per tick (default: 0.022) */
-  alphaDecay?: number;
+  readonly alphaDecay?: number;
   /** Velocity damping factor in [0, 1) (default: 0.42) */
-  velocityDecay?: number;
+  readonly velocityDecay?: number;
   /** Max displacement per tick to preserve numerical stability (default: 42) */
-  maxSpeed?: number;
-  /** Optional featured player ID anchored at the constellation center (0, 0) */
-  centerNodeId?: string | null;
+  readonly maxSpeed?: number;
+  /** Optional node ID anchored at the constellation center (0, 0) */
+  readonly centerNodeId?: string | null;
 }
-
-/** Featured player anchored at the enlarged C-position in the Teammate Relationship Graph (青稚) */
-export const FEATURED_CENTER_PLAYER_ID = "p_qzz_754a3056";
 
 interface IndexedEdge {
   sourceIdx: number;
   targetIdx: number;
-  sharedSeasonsCount: number;
+  weight: number;
   restLength: number;
   stiffness: number;
 }
@@ -60,24 +61,23 @@ interface BarnesHutNode {
   mass: number;
   cx: number;
   cy: number;
-  pointIndex: number; // >= 0 for single-body leaf, -1 for internal/multi-body
+  pointIndex: number;
   children:
     | [BarnesHutNode | null, BarnesHutNode | null, BarnesHutNode | null, BarnesHutNode | null]
     | null;
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const MIN_DIST_SQ = 16; // Softening radius^2 = 4^2 to prevent infinite Coulomb spikes
+const MIN_DIST_SQ = 16;
 const MAX_BH_DEPTH = 14;
+const UNCLUSTERED_SECTOR_KEY = "__unclustered__";
 
 /**
- * Deterministic visual node radius (in world px) shared by ForceSimulation collision
- * avoidance and TeammateCanvasRenderer.
+ * Deterministic visual node radius helper (world px) from node degree and optional bonus.
  */
-export function computeTeammateNodeRadius(teammateCount: number, topBidCount = 0): number {
-  const degreeRadius = 4.6 + Math.sqrt(Math.max(0, teammateCount)) * 1.45;
-  const marqueeBonus = topBidCount > 0 ? 1.2 : 0;
-  return Math.min(13.5, degreeRadius + marqueeBonus);
+export function computeDegreeNodeRadius(degree: number, bonus = 0): number {
+  const degreeRadius = 4.6 + Math.sqrt(Math.max(0, degree)) * 1.45;
+  return Math.min(13.5, degreeRadius + bonus);
 }
 
 function hashStringDeterministic(input: string): number {
@@ -106,15 +106,9 @@ function getQuadrantIndex(node: BarnesHutNode, x: number, y: number): 0 | 1 | 2 
   const half = node.size * 0.5;
   const right = x >= node.minX + half;
   const bottom = y >= node.minY + half;
-  if (!bottom && !right) {
-    return 0;
-  }
-  if (!bottom && right) {
-    return 1;
-  }
-  if (bottom && !right) {
-    return 2;
-  }
+  if (!bottom && !right) return 0;
+  if (!bottom && right) return 1;
+  if (bottom && !right) return 2;
   return 3;
 }
 
@@ -144,7 +138,6 @@ function insertBhBody(
     return;
   }
 
-  // Update center of mass incrementally
   const totalMass = node.mass + mass;
   node.cx = (node.cx * node.mass + x * mass) / totalMass;
   node.cy = (node.cy * node.mass + y * mass) / totalMass;
@@ -185,12 +178,6 @@ function insertBhBody(
 /**
  * Pure TypeScript deterministic force-directed layout simulation.
  * Runs identically in Node.js (Vitest/benchmarks) and browser Web Workers.
- *
- * Forces:
- *  1. Barnes-Hut Quadtree Coulomb repulsion (O(N log N))
- *  2. Shared-season-weighted Hooke spring attraction along co-stint edges
- *  3. Weak centering gravity toward (0, 0)
- *  4. Circle-radius collision avoidance
  */
 export class ForceSimulation {
   public readonly nodeCount: number;
@@ -247,8 +234,7 @@ export class ForceSimulation {
     this.alphaDecay = options?.alphaDecay ?? 0.022;
     this.velocityDecay = options?.velocityDecay ?? 0.42;
     this.maxSpeed = options?.maxSpeed ?? 42;
-    const centerNodeId =
-      options?.centerNodeId === undefined ? FEATURED_CENTER_PLAYER_ID : options.centerNodeId;
+    const centerNodeId = options?.centerNodeId ?? null;
 
     this.nodeIds = new Array<string>(this.nodeCount);
     this.nodeIndexById = new Map<string, number>();
@@ -265,9 +251,8 @@ export class ForceSimulation {
     this.anchorX = new Float64Array(this.nodeCount);
     this.anchorY = new Float64Array(this.nodeCount);
 
-    // Deterministic franchise sector clustering for initial placement
-    const franchiseOrder: string[] = [];
-    const franchiseSet = new Set<string>();
+    const clusterOrder: string[] = [];
+    const clusterSet = new Set<string>();
     let resolvedCenterIdx = -1;
     for (let i = 0; i < nodes.length; i += 1) {
       const node = nodes[i];
@@ -276,34 +261,37 @@ export class ForceSimulation {
       }
       this.nodeIds[i] = node.id;
       this.nodeIndexById.set(node.id, i);
-      const isCenterFeatured = centerNodeId !== null && node.id === centerNodeId;
-      if (isCenterFeatured) {
+      const isCenterFeatured =
+        Boolean(node.isCenterAnchor) || (centerNodeId !== null && node.id === centerNodeId);
+      if (isCenterFeatured && resolvedCenterIdx === -1) {
         resolvedCenterIdx = i;
       }
-      const baseRadius = computeTeammateNodeRadius(node.teammateCount, node.topBidCount ?? 0);
+      const baseRadius = node.radius ?? computeDegreeNodeRadius(node.degree ?? 0);
       this.radii[i] = isCenterFeatured ? Math.max(baseRadius * 2.1, 28) : baseRadius;
-      this.masses[i] = isCenterFeatured
-        ? 3.4
-        : 1 + Math.min(2.2, Math.sqrt(Math.max(1, node.teammateCount)) * 0.25);
+      this.masses[i] =
+        node.mass ??
+        (isCenterFeatured
+          ? 3.4
+          : 1 + Math.min(2.2, Math.sqrt(Math.max(1, node.degree ?? 1)) * 0.25));
 
-      const sectorKey = node.primaryFranchiseId ?? "__free_agent__";
-      if (!franchiseSet.has(sectorKey)) {
-        franchiseSet.add(sectorKey);
-        franchiseOrder.push(sectorKey);
+      const sectorKey = node.clusterId ?? UNCLUSTERED_SECTOR_KEY;
+      if (!clusterSet.has(sectorKey)) {
+        clusterSet.add(sectorKey);
+        clusterOrder.push(sectorKey);
       }
     }
     this.centerNodeIndex = resolvedCenterIdx;
-    franchiseOrder.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    clusterOrder.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
-    const sectorIndexByFranchise = new Map<string, number>();
-    for (let i = 0; i < franchiseOrder.length; i += 1) {
-      const key = franchiseOrder[i];
+    const sectorIndexByCluster = new Map<string, number>();
+    for (let i = 0; i < clusterOrder.length; i += 1) {
+      const key = clusterOrder[i];
       if (key !== undefined) {
-        sectorIndexByFranchise.set(key, i);
+        sectorIndexByCluster.set(key, i);
       }
     }
 
-    const sectorCount = Math.max(1, franchiseOrder.length);
+    const sectorCount = Math.max(1, clusterOrder.length);
     const sectorRingRadius =
       sectorCount <= 1 ? 0 : Math.max(210, Math.sqrt(Math.max(1, this.nodeCount)) * 26);
     const countInSector = new Int32Array(sectorCount);
@@ -322,8 +310,8 @@ export class ForceSimulation {
         continue;
       }
 
-      const sectorKey = node.primaryFranchiseId ?? "__free_agent__";
-      const sectorIdx = sectorIndexByFranchise.get(sectorKey) ?? 0;
+      const sectorKey = node.clusterId ?? UNCLUSTERED_SECTOR_KEY;
+      const sectorIdx = sectorIndexByCluster.get(sectorKey) ?? 0;
       const localOrder = countInSector[sectorIdx] ?? 0;
       countInSector[sectorIdx] = localOrder + 1;
 
@@ -331,13 +319,12 @@ export class ForceSimulation {
       const centerX = Math.cos(sectorAngle) * sectorRingRadius;
       const centerY = Math.sin(sectorAngle) * sectorRingRadius;
 
-      if (node.primaryFranchiseId && sectorCount > 1) {
+      if (node.clusterId && sectorCount > 1) {
         this.hasClusterAnchor[i] = 1;
         this.anchorX[i] = centerX;
         this.anchorY[i] = centerY;
       }
 
-      // Golden-angle spiral inside each club sector with deterministic hash jitter
       const hash = hashStringDeterministic(node.id);
       const localRadius = 18 + Math.sqrt(localOrder + 1) * 18;
       const localAngle = localOrder * GOLDEN_ANGLE + ((hash % 360) * Math.PI) / 1800;
@@ -346,8 +333,6 @@ export class ForceSimulation {
       this.y[i] = centerY + Math.sin(localAngle) * localRadius;
     }
 
-    // Pre-index edges with sharedSeasonsCount-weighted Hooke parameters
-    // 1-season transient edges pull softly so distinct club dynasties do not collapse into a hairball
     const indexedEdges: IndexedEdge[] = [];
     for (let i = 0; i < edges.length; i += 1) {
       const e = edges[i];
@@ -359,17 +344,18 @@ export class ForceSimulation {
       if (sIdx === undefined || tIdx === undefined || sIdx === tIdx) {
         continue;
       }
-      const shared = Math.max(1, e.sharedSeasonsCount);
-      const weightBoost = shared === 1 ? 0.45 : 1 + 0.34 * Math.log2(1 + shared);
+      const weight = Math.max(1, e.weight);
+      const weightBoost = weight === 1 ? 0.45 : 1 + 0.34 * Math.log2(1 + weight);
       const restLength =
-        shared === 1
+        e.restLength ??
+        (weight === 1
           ? Math.max(92, baseLinkDistance * 1.12)
-          : Math.max(38, baseLinkDistance / (1 + 0.16 * Math.min(shared - 1, 7)));
-      const stiffness = Math.min(0.85, baseLinkStrength * weightBoost);
+          : Math.max(38, baseLinkDistance / (1 + 0.16 * Math.min(weight - 1, 7))));
+      const stiffness = e.stiffness ?? Math.min(0.85, baseLinkStrength * weightBoost);
       indexedEdges.push({
         sourceIdx: sIdx,
         targetIdx: tIdx,
-        sharedSeasonsCount: shared,
+        weight,
         restLength,
         stiffness,
       });
@@ -421,10 +407,6 @@ export class ForceSimulation {
     }
   }
 
-  /**
-   * Pins a node at world coordinates (wx, wy) during interactive dragging and keeps
-   * the simulation warm so connected teammates dynamically follow.
-   */
   public pin(index: number, wx: number, wy: number): void {
     if (index < 0 || index >= this.nodeCount) {
       return;
@@ -465,9 +447,6 @@ export class ForceSimulation {
     }
   }
 
-  /**
-   * Total kinetic energy (0.5 * sum(vx^2 + vy^2)), useful for convergence verification.
-   */
   public getKineticEnergy(): number {
     let sum = 0;
     for (let i = 0; i < this.nodeCount; i += 1) {
@@ -503,10 +482,6 @@ export class ForceSimulation {
     };
   }
 
-  /**
-   * Exports packed world coordinates [x0, y0, x1, y1, ...] into a Float32Array
-   * ready for zero-copy Transferable transfer across Web Worker boundaries.
-   */
   public exportPositions(target?: Float32Array): Float32Array {
     const out =
       target && target.length === this.nodeCount * 2
@@ -519,9 +494,6 @@ export class ForceSimulation {
     return out;
   }
 
-  /**
-   * Runs `steps` physics ticks and returns the remaining `alpha`.
-   */
   public tick(steps = 1): number {
     if (this.nodeCount <= 1) {
       this.alpha = 0;
@@ -540,20 +512,13 @@ export class ForceSimulation {
   }
 
   private stepOnce(): void {
-    // 1. Decay annealing temperature
     this.alpha += (this.alphaTarget - this.alpha) * this.alphaDecay;
     const alpha = this.alpha;
 
-    // 2. Coulomb repulsion via Barnes-Hut quadtree
     this.applyCoulombRepulsion(alpha);
-
-    // 3. Shared-season-weighted Hooke spring attraction
     this.applySpringAttraction(alpha);
-
-    // 4. Weak centering gravity
     this.applyCenterGravity(alpha);
 
-    // 5. Integrate velocities with damping & clamping
     const damp = 1 - this.velocityDecay;
     const maxSpeedSq = this.maxSpeed * this.maxSpeed;
     for (let i = 0; i < this.nodeCount; i += 1) {
@@ -584,7 +549,6 @@ export class ForceSimulation {
       this.y[i] = Number.isFinite(ny) ? ny : 0;
     }
 
-    // 6. Circle-radius collision avoidance
     this.applyCollisionAvoidance();
   }
 
@@ -592,7 +556,6 @@ export class ForceSimulation {
     const n = this.nodeCount;
     const charge = this.chargeStrength * alpha;
 
-    // For tiny graphs, exact pairwise is faster than allocating a tree
     if (n <= 40) {
       for (let i = 0; i < n; i += 1) {
         const xi = this.x[i] ?? 0;
@@ -622,7 +585,6 @@ export class ForceSimulation {
       return;
     }
 
-    // Build Barnes-Hut root covering all bodies
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
     let maxX = Number.NEGATIVE_INFINITY;
@@ -745,7 +707,6 @@ export class ForceSimulation {
       const px = this.x[i] ?? 0;
       const py = this.y[i] ?? 0;
       if (i === this.centerNodeIndex) {
-        // Keep featured C-position player firmly anchored near the visual center (0, 0)
         const cPull = Math.min(0.65, 0.34 * Math.max(alpha, 0.15));
         this.vx[i] = (this.vx[i] ?? 0) - px * cPull;
         this.vy[i] = (this.vy[i] ?? 0) - py * cPull;
@@ -762,9 +723,6 @@ export class ForceSimulation {
     }
   }
 
-  /**
-   * Spatial-hash-accelerated circle-radius collision avoidance preventing visual node overlap.
-   */
   private applyCollisionAvoidance(): void {
     const n = this.nodeCount;
     if (n <= 1) {
@@ -774,12 +732,14 @@ export class ForceSimulation {
     const pad = this.collisionPadding;
     const cellSize = (13.5 + pad) * 2.2;
     const invCell = 1 / cellSize;
-    const grid = new Map<string, number[]>();
+    const grid = new Map<number, number[]>();
+
+    const cellKey = (gx: number, gy: number): number => ((gx & 0xffff) << 16) | (gy & 0xffff);
 
     for (let i = 0; i < n; i += 1) {
       const gx = Math.floor((this.x[i] ?? 0) * invCell);
       const gy = Math.floor((this.y[i] ?? 0) * invCell);
-      const key = `${gx},${gy}`;
+      const key = cellKey(gx, gy);
       let bucket = grid.get(key);
       if (!bucket) {
         bucket = [];
@@ -797,7 +757,7 @@ export class ForceSimulation {
 
       for (let ox = -1; ox <= 1; ox += 1) {
         for (let oy = -1; oy <= 1; oy += 1) {
-          const bucket = grid.get(`${gx + ox},${gy + oy}`);
+          const bucket = grid.get(cellKey(gx + ox, gy + oy));
           if (!bucket) {
             continue;
           }

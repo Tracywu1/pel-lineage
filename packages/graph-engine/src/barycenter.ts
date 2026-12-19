@@ -1,51 +1,43 @@
+import type { BarycenterOptimizationResult } from "./types.js";
+
+export type { BarycenterOptimizationResult };
+
 export interface CrossingEdgeInput {
-  fromFranchiseId: string | null;
-  toFranchiseId: string | null;
-  seasonIndex: number;
-  weight?: number;
-  isTopBid?: boolean;
+  readonly fromLaneId: string | null;
+  readonly toLaneId: string | null;
+  readonly columnIndex: number;
+  /** Optional positive weight multiplier for high-priority arcs (default: 1) */
+  readonly weight?: number;
 }
 
 export interface BarycenterOptions {
   /** Maximum number of weighted barycenter sweeps (default: 24) */
-  maxIterations?: number;
-  /** Extra weight multiplier for top-bid marquee transfers (default: 3) */
-  topBidWeight?: number;
+  readonly maxIterations?: number;
   /** Inertia blend factor [0, 1) to prevent oscillation across sweeps (default: 0.3) */
-  damping?: number;
+  readonly damping?: number;
   /** Enable deterministic post-pass sifting / adjacent-swap refinement (default: true) */
-  enableRefinement?: boolean;
-}
-
-export interface BarycenterOptimizationResult {
-  originalOrder: string[];
-  optimizedOrder: string[];
-  originalCrossings: number;
-  optimizedCrossings: number;
-  reductionCount: number;
-  reductionPercent: number;
-  iterations: number;
+  readonly enableRefinement?: boolean;
 }
 
 interface IndexedEdge {
   fromIdx: number;
   toIdx: number;
-  seasonIndex: number;
+  columnIndex: number;
   weight: number;
 }
 
-interface SeasonEdgeBucket {
+interface ColumnEdgeBucket {
   edges: Array<{ u: number; v: number }>;
 }
 
 /**
- * Exact combinatorial edge crossing counter for multi-season swimlane diagrams.
+ * Exact combinatorial edge crossing counter for multi-column swimlane diagrams.
  *
- * Within each season column (disjoint along the horizontal time axis), two cross-lane edges
+ * Within each column (disjoint along the horizontal axis), two cross-lane edges
  * e1 = (u1 -> v1) and e2 = (u2 -> v2) cross if and only if:
  *   (pos(u1) - pos(u2)) * (pos(v1) - pos(v2)) < 0
  *
- * Uses a Fenwick Tree (Binary Indexed Tree) per season to achieve O(E log L) exact counting.
+ * Uses a Fenwick Tree (Binary Indexed Tree) per column to achieve O(E log L) exact counting.
  */
 export function countEdgeCrossings(
   laneOrder: readonly string[],
@@ -64,20 +56,20 @@ export function countEdgeCrossings(
     }
   }
 
-  const bySeason = new Map<number, SeasonEdgeBucket>();
+  const byColumn = new Map<number, ColumnEdgeBucket>();
   for (const edge of edges) {
-    if (!edge.fromFranchiseId || !edge.toFranchiseId) {
+    if (!edge.fromLaneId || !edge.toLaneId) {
       continue;
     }
-    const u = posById.get(edge.fromFranchiseId);
-    const v = posById.get(edge.toFranchiseId);
+    const u = posById.get(edge.fromLaneId);
+    const v = posById.get(edge.toLaneId);
     if (u === undefined || v === undefined || u === v) {
       continue;
     }
-    let bucket = bySeason.get(edge.seasonIndex);
+    let bucket = byColumn.get(edge.columnIndex);
     if (!bucket) {
       bucket = { edges: [] };
-      bySeason.set(edge.seasonIndex, bucket);
+      byColumn.set(edge.columnIndex, bucket);
     }
     bucket.edges.push({ u, v });
   }
@@ -85,13 +77,12 @@ export function countEdgeCrossings(
   const bit = new Int32Array(laneCount + 2);
   let totalCrossings = 0;
 
-  for (const bucket of bySeason.values()) {
+  for (const bucket of byColumn.values()) {
     const list = bucket.edges;
     if (list.length < 2) {
       continue;
     }
 
-    // Sort by u ascending, then v ascending so edges sharing the same u never create false inversions.
     list.sort((a, b) => (a.u !== b.u ? a.u - b.u : a.v - b.v));
 
     bit.fill(0);
@@ -104,7 +95,6 @@ export function countEdgeCrossings(
       }
       const vIdx = item.v + 1;
 
-      // Count previously inserted edges with v_prev <= v
       let lessOrEqual = 0;
       for (let k = vIdx; k > 0; k -= k & -k) {
         lessOrEqual += bit[k] ?? 0;
@@ -112,7 +102,6 @@ export function countEdgeCrossings(
 
       totalCrossings += inserted - lessOrEqual;
 
-      // Insert current v into Fenwick tree
       for (let k = vIdx; k <= laneCount; k += k & -k) {
         bit[k] = (bit[k] ?? 0) + 1;
       }
@@ -123,14 +112,10 @@ export function countEdgeCrossings(
   return totalCrossings;
 }
 
-/**
- * Fast internal crossing counter operating directly on pre-indexed integer arrays
- * to avoid per-iteration Map/String lookups during heuristic optimization & refinement.
- */
 function countCrossingsForPermutation(
   order: readonly number[],
   laneCount: number,
-  seasonBuckets: readonly IndexedEdge[][],
+  columnBuckets: readonly IndexedEdge[][],
   posOfLane: Int32Array,
   bit: Int32Array,
 ): number {
@@ -143,8 +128,8 @@ function countCrossingsForPermutation(
 
   let totalCrossings = 0;
 
-  for (let b = 0; b < seasonBuckets.length; b += 1) {
-    const bucket = seasonBuckets[b];
+  for (let b = 0; b < columnBuckets.length; b += 1) {
+    const bucket = columnBuckets[b];
     if (!bucket || bucket.length < 2) {
       continue;
     }
@@ -190,7 +175,7 @@ function runBarycenterSweeps(
   seedOrder: readonly number[],
   laneCount: number,
   neighbors: readonly Map<number, number>[],
-  seasonBuckets: readonly IndexedEdge[][],
+  columnBuckets: readonly IndexedEdge[][],
   maxIterations: number,
   damping: number,
   posOfLane: Int32Array,
@@ -201,7 +186,7 @@ function runBarycenterSweeps(
   let bestCrossings = countCrossingsForPermutation(
     currentOrder,
     laneCount,
-    seasonBuckets,
+    columnBuckets,
     posOfLane,
     bit,
   );
@@ -218,7 +203,6 @@ function runBarycenterSweeps(
       }
     }
 
-    // Alternate pure barycenter and damped barycenter to escape symmetric oscillation
     const effectiveDamping = iter % 2 === 0 ? 0 : damping;
 
     for (let laneIdx = 0; laneIdx < laneCount; laneIdx += 1) {
@@ -251,7 +235,7 @@ function runBarycenterSweeps(
     const crossings = countCrossingsForPermutation(
       nextOrder,
       laneCount,
-      seasonBuckets,
+      columnBuckets,
       posOfLane,
       bit,
     );
@@ -263,7 +247,6 @@ function runBarycenterSweeps(
       }
     }
 
-    // Stop early if permutation stabilized across two consecutive sweeps
     let unchanged = true;
     for (let i = 0; i < laneCount; i += 1) {
       if (nextOrder[i] !== currentOrder[i]) {
@@ -328,7 +311,6 @@ function buildHubCenteredSeed(
       break;
     }
 
-    // Decide whether placing at front or back brings it closer to its already-placed neighbors
     const adj = neighbors[bestCandidate];
     let leftPull = 0;
     let rightPull = 0;
@@ -360,7 +342,7 @@ function buildHubCenteredSeed(
 }
 
 /**
- * Optimizes club swimlane ordering using Weighted Barycenter Heuristic sweeps
+ * Optimizes swimlane ordering using Weighted Barycenter Heuristic sweeps
  * followed by deterministic sifting / adjacent-swap refinement to minimize cross-lane edge crossings.
  */
 export function optimizeLaneOrder(
@@ -371,7 +353,6 @@ export function optimizeLaneOrder(
   const originalOrder = [...laneOrder];
   const laneCount = originalOrder.length;
   const maxIterations = Math.max(1, options?.maxIterations ?? 24);
-  const topBidWeight = options?.topBidWeight ?? 3;
   const damping = Math.max(0, Math.min(0.85, options?.damping ?? 0.3));
   const enableRefinement = options?.enableRefinement ?? true;
 
@@ -399,18 +380,18 @@ export function optimizeLaneOrder(
 
   const neighbors: Map<number, number>[] = Array.from({ length: laneCount }, () => new Map());
   const weightedDegrees = new Array<number>(laneCount).fill(0);
-  const seasonMap = new Map<number, IndexedEdge[]>();
+  const columnMap = new Map<number, IndexedEdge[]>();
 
   for (const edge of edges) {
-    if (!edge.fromFranchiseId || !edge.toFranchiseId) {
+    if (!edge.fromLaneId || !edge.toLaneId) {
       continue;
     }
-    const fromIdx = indexById.get(edge.fromFranchiseId);
-    const toIdx = indexById.get(edge.toFranchiseId);
+    const fromIdx = indexById.get(edge.fromLaneId);
+    const toIdx = indexById.get(edge.toLaneId);
     if (fromIdx === undefined || toIdx === undefined || fromIdx === toIdx) {
       continue;
     }
-    const weight = Math.max(0.1, (edge.weight ?? 1) * (edge.isTopBid ? topBidWeight : 1));
+    const weight = Math.max(0.1, edge.weight ?? 1);
     const fromMap = neighbors[fromIdx];
     const toMap = neighbors[toIdx];
     if (fromMap && toMap) {
@@ -420,45 +401,42 @@ export function optimizeLaneOrder(
     weightedDegrees[fromIdx] = (weightedDegrees[fromIdx] ?? 0) + weight;
     weightedDegrees[toIdx] = (weightedDegrees[toIdx] ?? 0) + weight;
 
-    let bucket = seasonMap.get(edge.seasonIndex);
+    let bucket = columnMap.get(edge.columnIndex);
     if (!bucket) {
       bucket = [];
-      seasonMap.set(edge.seasonIndex, bucket);
+      columnMap.set(edge.columnIndex, bucket);
     }
-    bucket.push({ fromIdx, toIdx, seasonIndex: edge.seasonIndex, weight });
+    bucket.push({ fromIdx, toIdx, columnIndex: edge.columnIndex, weight });
   }
 
-  const seasonBuckets = Array.from(seasonMap.values()).filter((b) => b.length >= 2);
+  const columnBuckets = Array.from(columnMap.values()).filter((b) => b.length >= 2);
   const posOfLane = new Int32Array(laneCount);
   const bit = new Int32Array(laneCount + 2);
 
-  // Seed 1: Original ordering
   const identitySeed = Array.from({ length: laneCount }, (_, i) => i);
   const sweep1 = runBarycenterSweeps(
     identitySeed,
     laneCount,
     neighbors,
-    seasonBuckets,
+    columnBuckets,
     maxIterations,
     damping,
     posOfLane,
     bit,
   );
 
-  // Seed 2: Hub-centered weighted attraction seed
   const hubSeed = buildHubCenteredSeed(laneCount, weightedDegrees, neighbors);
   const sweep2 = runBarycenterSweeps(
     hubSeed,
     laneCount,
     neighbors,
-    seasonBuckets,
+    columnBuckets,
     maxIterations,
     damping,
     posOfLane,
     bit,
   );
 
-  // Seed 3: Weighted-degree descending seed
   const degreeSeed = Array.from({ length: laneCount }, (_, i) => i).sort((a, b) => {
     const diff = (weightedDegrees[b] ?? 0) - (weightedDegrees[a] ?? 0);
     return diff !== 0 ? diff : a - b;
@@ -467,20 +445,19 @@ export function optimizeLaneOrder(
     degreeSeed,
     laneCount,
     neighbors,
-    seasonBuckets,
+    columnBuckets,
     maxIterations,
     damping,
     posOfLane,
     bit,
   );
 
-  // Seed 4: Reverse original ordering (breaks asymmetric local minima)
   const reverseSeed = [...identitySeed].reverse();
   const sweep4 = runBarycenterSweeps(
     reverseSeed,
     laneCount,
     neighbors,
-    seasonBuckets,
+    columnBuckets,
     maxIterations,
     damping,
     posOfLane,
@@ -503,7 +480,6 @@ export function optimizeLaneOrder(
     }
   }
 
-  // Deterministic refinement pass: sifting for <= 32 lanes, adjacent swaps for larger sets
   if (enableRefinement && bestCrossings > 0) {
     if (laneCount <= 32) {
       const nodesByDegree = Array.from({ length: laneCount }, (_, i) => i).sort((a, b) => {
@@ -542,7 +518,7 @@ export function optimizeLaneOrder(
             const crossings = countCrossingsForPermutation(
               candidate,
               laneCount,
-              seasonBuckets,
+              columnBuckets,
               posOfLane,
               bit,
             );
@@ -570,7 +546,6 @@ export function optimizeLaneOrder(
         }
       }
     } else {
-      // Fast adjacent-swap pass for large lane counts
       const maxSwapPasses = 3;
       for (let pass = 0; pass < maxSwapPasses; pass += 1) {
         let improved = false;
@@ -585,7 +560,7 @@ export function optimizeLaneOrder(
           const crossings = countCrossingsForPermutation(
             bestOrder,
             laneCount,
-            seasonBuckets,
+            columnBuckets,
             posOfLane,
             bit,
           );

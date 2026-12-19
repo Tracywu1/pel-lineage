@@ -1,4 +1,19 @@
 import {
+  type BarycenterOptimizationResult,
+  buildSpreadCurve,
+  type CrossingEdgeInput,
+  type CubicBezierCurve,
+  computeCubicBezierBounds,
+  distanceSquaredToCubicBezier,
+  expandRect,
+  hitTestEdge,
+  optimizeLaneOrder,
+  type PickableBezierEdge,
+  Quadtree,
+  type Rect2D,
+  type WorldBounds,
+} from "@pel/graph-engine";
+import {
   compareSeasonCodes,
   type GraphFranchise,
   type GraphPlayer,
@@ -7,23 +22,19 @@ import {
   PEL_TOKENS,
   type TransferGraphResponse,
 } from "@pel/shared";
-import {
-  type BarycenterOptimizationResult,
-  type CrossingEdgeInput,
-  optimizeLaneOrder,
-} from "./barycenter.js";
-import {
-  buildSpreadTransferCurve,
-  type CubicBezierCurve,
-  computeCubicBezierBounds,
-  distanceSquaredToCubicBezier,
-  type HitTestFocusContext,
-  hitTestEdge,
-} from "./bezier.js";
-import type { WorldBounds } from "./camera.js";
-import { expandRect, Quadtree, type Rect2D } from "./quadtree.js";
 
-export type { CubicBezierCurve, HitTestFocusContext };
+export type ClubFocusDirection = "all" | "in" | "out";
+
+export interface HitTestFocusContext {
+  focusedPlayerId?: string | null;
+  focusedFranchiseId?: string | null;
+  clubFocusDirection?: ClubFocusDirection;
+  selectedTransferId?: number | null;
+  hoveredTransferId?: number | null;
+  lockToFocus?: boolean;
+}
+
+export type { CubicBezierCurve };
 export { distanceSquaredToCubicBezier };
 
 /** Exported layout metrics synchronized with DOM swimlane header cards */
@@ -68,7 +79,10 @@ export interface TimelineSeasonLayout {
   columnEndX: number;
 }
 
-export interface TimelineTransferEdgeLayout {
+export interface TimelineTransferEdgeLayout extends PickableBezierEdge {
+  id: string;
+  fromLaneId: string | null;
+  toLaneId: string | null;
   transfer: GraphTransfer;
   player: GraphPlayer | null;
   fromFranchiseId: string | null;
@@ -340,10 +354,10 @@ export function buildTimelineLayout(
     });
 
     crossingInputs.push({
-      fromFranchiseId,
-      toFranchiseId,
-      seasonIndex,
-      isTopBid: transfer.isTopBid,
+      fromLaneId: fromFranchiseId,
+      toLaneId: toFranchiseId,
+      columnIndex: seasonIndex,
+      weight: transfer.isTopBid ? 3 : 1,
     });
   }
 
@@ -452,18 +466,21 @@ export function buildTimelineLayout(
         continue;
       }
 
-      const curve = buildSpreadTransferCurve({
-        seasonColumnStartX: seasonLayout.columnStartX,
-        seasonColumnWidth,
+      const curve = buildSpreadCurve({
+        columnStartX: seasonLayout.columnStartX,
+        columnWidth: seasonColumnWidth,
         fromY: fromLane.centerY,
         toY: toLane.centerY,
-        dateFraction: record.dateFraction,
+        intraColumnFraction: record.dateFraction,
         trackSlot,
         trackCount,
         laneSpan: Math.abs(toLane.index - fromLane.index),
       });
 
       edges.push({
+        id: String(record.transfer.id),
+        fromLaneId: fromLane.franchiseId,
+        toLaneId: toLane.franchiseId,
         transfer: record.transfer,
         player: record.player,
         fromFranchiseId: fromLane.franchiseId,
@@ -525,9 +542,46 @@ export function buildTimelineLayout(
   };
 }
 
-/**
- * Quadtree-accelerated edge hit-test convenience wrapper (back-compatible with baseline signature).
- */
+export function isEdgeEligibleForPelFocusLock(
+  edge: TimelineTransferEdgeLayout,
+  focus: HitTestFocusContext | undefined,
+): boolean {
+  if (!focus?.lockToFocus) {
+    return true;
+  }
+  if (focus.focusedPlayerId) {
+    return edge.transfer.playerId === focus.focusedPlayerId;
+  }
+  if (focus.focusedFranchiseId) {
+    const dir = focus.clubFocusDirection ?? "all";
+    if (dir === "in") return edge.toFranchiseId === focus.focusedFranchiseId;
+    if (dir === "out") return edge.fromFranchiseId === focus.focusedFranchiseId;
+    return (
+      edge.fromFranchiseId === focus.focusedFranchiseId ||
+      edge.toFranchiseId === focus.focusedFranchiseId
+    );
+  }
+  return true;
+}
+
+export function getPelEdgeHitPriority(
+  edge: TimelineTransferEdgeLayout,
+  focus: HitTestFocusContext | undefined,
+): number {
+  if (focus?.selectedTransferId === edge.transfer.id) return 0.25;
+  if (focus?.hoveredTransferId === edge.transfer.id) return 0.35;
+  if (focus?.focusedPlayerId && edge.transfer.playerId === focus.focusedPlayerId) return 0.4;
+  if (
+    focus?.focusedFranchiseId &&
+    (edge.fromFranchiseId === focus.focusedFranchiseId ||
+      edge.toFranchiseId === focus.focusedFranchiseId)
+  ) {
+    return 0.55;
+  }
+  if (edge.transfer.isTopBid) return 0.7;
+  return 1;
+}
+
 export function hitTestLayoutEdge(
   layout: TimelineLayoutResult,
   worldX: number,
@@ -537,7 +591,8 @@ export function hitTestLayoutEdge(
 ): TimelineTransferEdgeLayout | null {
   const result = hitTestEdge(layout.edgeQuadtree, worldX, worldY, {
     hitRadiusWorld,
-    focus,
+    isPickable: (e) => isEdgeEligibleForPelFocusLock(e, focus),
+    getPriorityMultiplier: (e) => getPelEdgeHitPriority(e, focus),
   });
   return result?.edge ?? null;
 }

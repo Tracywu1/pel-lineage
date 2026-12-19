@@ -1,6 +1,5 @@
 "use client";
 
-import type { TeammateShortestPathResult } from "@pel/graph-engine";
 import {
   type FranchiseSummary,
   formatSeasonLabel,
@@ -9,6 +8,7 @@ import {
   type TeammateGraphNode,
 } from "@pel/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { TeammateShortestPathResult } from "@/adapters/_legacy-bridge";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
 import { useDraggableCard } from "./use-draggable-card";

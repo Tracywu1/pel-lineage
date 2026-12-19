@@ -1,24 +1,27 @@
-import { formatFeeCnyWan, formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
 import {
-  type ClubFocusDirection,
+  Camera2D,
+  type CameraState,
   evaluateCubicBezier,
   evaluateCubicBezierTangent,
   hitTestEdge,
-} from "./bezier.js";
-import { Camera2D, type CameraState, type Point2D, type WorldBounds } from "./camera.js";
+  type LabelCandidate,
+  type PlacedLabel,
+  type Point2D,
+  type Rect2D,
+  resolveLabelPlacements,
+  type WorldBounds,
+} from "@pel/graph-engine";
+import { formatFeeCnyWan, formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
 import {
+  type ClubFocusDirection,
+  getPelEdgeHitPriority,
+  isEdgeEligibleForPelFocusLock,
   LANE_HEADER_WIDTH,
   RULER_HEIGHT,
   type TimelineLayoutResult,
   type TimelineSeasonLayout,
   type TimelineTransferEdgeLayout,
-} from "./layout.js";
-import {
-  type LabelCandidate,
-  type PlacedLabel,
-  type Rect2D,
-  resolveLabelPlacements,
-} from "./quadtree.js";
+} from "./layout";
 
 export type LodLevel = 0 | 1 | 2;
 
@@ -1386,19 +1389,21 @@ export class TimelineCanvasRenderer {
     const cam = this.camera.getState();
     const world = this.camera.screenToWorld(sx, sy);
     const source = this.enableOptimization ? this.layout.edgeQuadtree : this.layout.edges;
+    const focusCtx = {
+      focusedPlayerId: this.highlight.focusedPlayerId,
+      focusedFranchiseId: this.highlight.focusedFranchiseId,
+      clubFocusDirection: this.highlight.clubFocusDirection,
+      selectedTransferId: this.highlight.selectedTransferId,
+      hoveredTransferId: this.highlight.hoveredTransferId,
+      lockToFocus: true,
+    };
     const hit = hitTestEdge(source, world.x, world.y, {
       zoom: cam.zoom,
       tolerancePx,
       nodeTolerancePx: NODE_HIT_TOLERANCE_PX,
       enableNodeHit: resolveLodLevel(cam.zoom) >= 1,
-      focus: {
-        focusedPlayerId: this.highlight.focusedPlayerId,
-        focusedFranchiseId: this.highlight.focusedFranchiseId,
-        clubFocusDirection: this.highlight.clubFocusDirection,
-        selectedTransferId: this.highlight.selectedTransferId,
-        hoveredTransferId: this.highlight.hoveredTransferId,
-        lockToFocus: true,
-      },
+      isPickable: (e) => isEdgeEligibleForPelFocusLock(e, focusCtx),
+      getPriorityMultiplier: (e) => getPelEdgeHitPriority(e, focusCtx),
     });
     return hit?.edge ?? null;
   }

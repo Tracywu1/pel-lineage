@@ -1,4 +1,19 @@
 import {
+  Camera2D,
+  type CameraState,
+  type Canvas2DContextLike,
+  CircularSpriteCache,
+  computeDegreeNodeRadius,
+  type LabelCandidate,
+  type PlacedLabel,
+  type Point2D,
+  Quadtree,
+  type Rect2D,
+  resolveLabelPlacements,
+  type SpriteSurface,
+  type WorldBounds,
+} from "@pel/graph-engine";
+import {
   type FranchiseSummary,
   formatSeasonLabel,
   PEL_TOKENS,
@@ -6,22 +21,17 @@ import {
   type TeammateGraphNode,
   type TeammateGraphResponse,
 } from "@pel/shared";
-import { type AvatarSpriteSource, CircularAvatarCache } from "./avatar-cache.js";
-import { Camera2D, type CameraState, type Point2D, type WorldBounds } from "./camera.js";
-import { computeTeammateNodeRadius, FEATURED_CENTER_PLAYER_ID } from "./force-layout.js";
-import {
-  type LabelCandidate,
-  type PlacedLabel,
-  Quadtree,
-  type Rect2D,
-  resolveLabelPlacements,
-} from "./quadtree.js";
-import type { Canvas2DContextLike } from "./renderer.js";
 import {
   buildTeammateAdjacency,
   type TeammateAdjacencyGraph,
   type TeammateShortestPathResult,
-} from "./teammate-graph.js";
+} from "./teammate-graph";
+
+export const FEATURED_CENTER_PLAYER_ID = "p_qzz_754a3056";
+
+export function computeTeammateNodeRadius(teammateCount: number, topBidCount = 0): number {
+  return computeDegreeNodeRadius(teammateCount, topBidCount > 0 ? 1.2 : 0);
+}
 
 export interface TeammateHighlightState {
   focusedPlayerId: string | null;
@@ -55,7 +65,7 @@ export interface TeammatePureRenderInput {
   viewportWidth: number;
   viewportHeight: number;
   dpr: number;
-  avatarCache?: CircularAvatarCache | null;
+  avatarCache?: CircularSpriteCache | null;
   starNodeIds?: ReadonlySet<string>;
 }
 
@@ -196,7 +206,7 @@ export function computePathEdgeBadgePlacement(params: {
 
 function drawCircularSpriteWithRing(params: {
   ctx: Canvas2DContextLike;
-  sprite: AvatarSpriteSource;
+  sprite: SpriteSurface;
   cx: number;
   cy: number;
   radius: number;
@@ -893,7 +903,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       const ringColor = club?.brandColor ?? PEL_TOKENS.color.inkPrimary;
       const spriteRes = avatarCache
         ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, ringColor)
-        : { sprite: null, isPhoto: false };
+        : { sprite: null, isImage: false };
 
       if (spriteRes.sprite) {
         drawCircularSpriteWithRing({
@@ -955,7 +965,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
 
         const spriteRes = avatarCache
           ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, PEL_TOKENS.color.accentMarquee)
-          : { sprite: null, isPhoto: false };
+          : { sprite: null, isImage: false };
 
         if (spriteRes.sprite) {
           drawCircularSpriteWithRing({
@@ -992,7 +1002,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
 
         const spriteRes = avatarCache
           ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, clubRingColor)
-          : { sprite: null, isPhoto: false };
+          : { sprite: null, isImage: false };
 
         if (spriteRes.sprite) {
           drawCircularSpriteWithRing({
@@ -1034,7 +1044,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         const spriteRes =
           showAvatar && avatarCache
             ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, clubRingColor)
-            : { sprite: null, isPhoto: false };
+            : { sprite: null, isImage: false };
 
         if (spriteRes.sprite) {
           drawCircularSpriteWithRing({
@@ -1285,7 +1295,7 @@ export class TeammateCanvasRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly camera: Camera2D;
   private readonly options: TeammateRendererOptions;
-  private readonly avatarCache: CircularAvatarCache;
+  private readonly avatarCache: CircularSpriteCache;
 
   private graph: TeammateGraphResponse | null = null;
   private adjacency: TeammateAdjacencyGraph | null = null;
@@ -1332,9 +1342,16 @@ export class TeammateCanvasRenderer {
     }
     this.ctx = context;
     this.camera = new Camera2D({ minZoom: 0.25, maxZoom: 4.5 });
-    this.avatarCache = new CircularAvatarCache({
+    this.avatarCache = new CircularSpriteCache({
       spriteSize: 160,
       portraitVerticalBias: 0.2,
+      monogramOverrides: { paraboy: "PB" },
+      palette: {
+        surfaceColor: PEL_TOKENS.color.surfaceElevated,
+        mutedBgColor: PEL_TOKENS.color.surfaceMuted,
+        inkColor: PEL_TOKENS.color.inkPrimary,
+        defaultRingColor: PEL_TOKENS.color.inkSecondary,
+      },
       onSpriteReady: () => {
         this.scheduleRender();
       },
@@ -1356,7 +1373,7 @@ export class TeammateCanvasRenderer {
         this.nodeIndexById.set(node.id, i);
         // Pre-warm top core star avatars so panorama renders immediately once loaded
         if (this.starNodeIds.has(node.id) && node.avatarUrl) {
-          this.avatarCache.getPhotoSprite(node.avatarUrl);
+          this.avatarCache.getImageSprite(node.avatarUrl);
         }
       }
     }
