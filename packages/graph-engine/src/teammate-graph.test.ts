@@ -1,6 +1,10 @@
-import type { TeammateGraphEdge, TeammateGraphNode } from "@pel/shared";
+import type { TeammateGraphEdge, TeammateGraphNode, TeammateGraphResponse } from "@pel/shared";
 import { describe, expect, it } from "vitest";
-import { buildTeammateAdjacency, findShortestTeammatePath } from "./teammate-graph.js";
+import {
+  buildTeammateAdjacency,
+  filterTeammateGraph,
+  findShortestTeammatePath,
+} from "./teammate-graph.js";
 
 function makeNode(id: string, franchiseId: string | null = "nv"): TeammateGraphNode {
   return {
@@ -137,5 +141,43 @@ describe("teammate-graph BFS six-degree shortest path", () => {
     const unknown = findShortestTeammatePath(adj, "p1", "nonexistent");
     expect(unknown.found).toBe(false);
     expect(unknown.degrees).toBe(-1);
+  });
+
+  it("filters teammate graph by strength, seasons, clubs, ego-network while preserving active paths", () => {
+    const graph: TeammateGraphResponse = {
+      franchises: [],
+      nodes: [
+        makeNode("p1", "nv"),
+        makeNode("p2", "nv"),
+        makeNode("p3", "wbg"),
+        makeNode("p4", "jdg"),
+      ],
+      edges: [
+        makeEdge("p1", "p2", 3, "NV"),
+        makeEdge("p2", "p3", 1, "WBG"),
+        makeEdge("p3", "p4", 2, "JDG"),
+      ],
+    };
+
+    // Strength >= 2 drops 1-season bridge p2-p3
+    const strongOnly = filterTeammateGraph(graph, { minSharedSeasons: 2 });
+    expect(strongOnly.edges.map((e) => e.id)).toEqual(["p1__p2", "p3__p4"]);
+
+    // Preserving active BFS path retains the 1-season bridge edge even under minSharedSeasons >= 2
+    const preserved = filterTeammateGraph(graph, {
+      minSharedSeasons: 2,
+      preservePathNodeIds: ["p1", "p2", "p3"],
+      preservePathEdgeIds: ["p1__p2", "p2__p3"],
+    });
+    expect(preserved.edges.some((e) => e.id === "p2__p3")).toBe(true);
+
+    // Ego-network isolates p2 + 1-hop neighbors (p1, p3), excluding 2-hop p4
+    const ego = filterTeammateGraph(graph, { egoPlayerId: "p2" });
+    expect(ego.nodes.map((n) => n.id).sort()).toEqual(["p1", "p2", "p3"]);
+    expect(ego.edges.map((e) => e.id).sort()).toEqual(["p1__p2", "p2__p3"]);
+
+    // Club filter retains only edges/nodes touching JDG
+    const jdgOnly = filterTeammateGraph(graph, { franchiseIds: ["jdg"] });
+    expect(jdgOnly.edges.map((e) => e.id)).toEqual(["p3__p4"]);
   });
 });

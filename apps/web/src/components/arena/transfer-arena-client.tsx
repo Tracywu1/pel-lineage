@@ -3,7 +3,6 @@
 import {
   buildTimelineLayout,
   type CameraState,
-  type FrameMetrics,
   type Point2D,
   TimelineCanvasRenderer,
   type TimelineTransferEdgeLayout,
@@ -12,6 +11,7 @@ import {
   type GraphFranchise,
   type GraphPlayer,
   type GraphTransfer,
+  OFFICIAL_PEL_SEASONS,
   PEL_TOKENS,
   type TeammateGraphResponse,
   TeammateGraphResponseSchema,
@@ -59,7 +59,6 @@ export function TransferArenaClient() {
     nonce: number;
   } | null>(null);
 
-  const [frameMetrics, setFrameMetrics] = useState<FrameMetrics | null>(null);
   const [hoverState, setHoverState] = useState<HoverState>({ edge: null, screenPos: null });
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({
     width: 1280,
@@ -81,6 +80,9 @@ export function TransferArenaClient() {
   const clubFilterMode = useCanvasStore((s) => s.clubFilterMode);
   const minimapCollapsed = useCanvasStore((s) => s.minimapCollapsed);
   const isCommandOpen = useCanvasStore((s) => s.isCommandOpen);
+  const teammateMinSharedSeasons = useCanvasStore((s) => s.teammateMinSharedSeasons);
+  const teammateSelectedSeasonCodes = useCanvasStore((s) => s.teammateSelectedSeasonCodes);
+  const teammateSelectedFranchiseIds = useCanvasStore((s) => s.teammateSelectedFranchiseIds);
 
   const setActiveView = useCanvasStore((s) => s.setActiveView);
   const focusPlayer = useCanvasStore((s) => s.focusPlayer);
@@ -103,6 +105,12 @@ export function TransferArenaClient() {
   const setClubFilterMode = useCanvasStore((s) => s.setClubFilterMode);
   const clearFranchiseFilter = useCanvasStore((s) => s.clearFranchiseFilter);
   const resetTimelineFilters = useCanvasStore((s) => s.resetTimelineFilters);
+  const setTeammateMinSharedSeasons = useCanvasStore((s) => s.setTeammateMinSharedSeasons);
+  const toggleTeammateSeason = useCanvasStore((s) => s.toggleTeammateSeason);
+  const clearTeammateSeasons = useCanvasStore((s) => s.clearTeammateSeasons);
+  const toggleTeammateFranchise = useCanvasStore((s) => s.toggleTeammateFranchise);
+  const clearTeammateFranchises = useCanvasStore((s) => s.clearTeammateFranchises);
+  const resetTeammateFilters = useCanvasStore((s) => s.resetTeammateFilters);
   const setMinimapCollapsed = useCanvasStore((s) => s.setMinimapCollapsed);
   const setCommandOpen = useCanvasStore((s) => s.setCommandOpen);
 
@@ -373,9 +381,6 @@ export function TransferArenaClient() {
       onClickSeason: soloSeasonFilter,
       onSelectBackground: () => {
         clearFocus();
-      },
-      onFrameMetrics: (metrics) => {
-        setFrameMetrics(metrics);
       },
     });
     rendererRef.current = renderer;
@@ -660,6 +665,17 @@ export function TransferArenaClient() {
     rendererRef.current?.panToCameraState(nextCamera, animated);
   }, []);
 
+  const handleToggleSelectTransferFromCard = useCallback(
+    (transferId: number, playerId: string) => {
+      const willSelect = !(selectedTransferId === transferId && focusedPlayerId === playerId);
+      toggleSelectTransfer(transferId, playerId);
+      if (willSelect) {
+        rendererRef.current?.focusTransfer(transferId, true);
+      }
+    },
+    [selectedTransferId, focusedPlayerId, toggleSelectTransfer],
+  );
+
   // Derived focus metadata for DOM swimlane noise control & detail floating card
   const hasActiveFocus =
     focusedPlayerId !== null || focusedFranchiseId !== null || selectedTransferId !== null;
@@ -928,6 +944,56 @@ export function TransferArenaClient() {
             )}
           </div>
         )}
+        {activeView === "teammates" && teammateGraph && (
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <TimelineFilterPopovers
+              seasons={OFFICIAL_PEL_SEASONS}
+              franchises={teammateGraph.franchises}
+              selectedSeasonCodes={teammateSelectedSeasonCodes}
+              selectedFranchiseIds={teammateSelectedFranchiseIds}
+              showBetweenModeToggle={false}
+              showRulerHint={false}
+              hasExtraFilters={teammateMinSharedSeasons !== 2}
+              onToggleSeason={toggleTeammateSeason}
+              onClearSeasons={clearTeammateSeasons}
+              onToggleFranchise={toggleTeammateFranchise}
+              onClearFranchises={clearTeammateFranchises}
+              onResetAll={resetTeammateFilters}
+            />
+
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-default" />
+
+            <fieldset
+              aria-label="最低共事赛季筛选"
+              title="按共同效力赛季数筛选画布连线以减少毛线球干扰；六度关系路径查询始终基于全部完整共事数据计算"
+              className="m-0 flex items-center border border-border-default bg-surface/90 p-0.5 text-xs"
+            >
+              <span className="px-1.5 font-mono text-[10px] font-medium text-ink-muted">共事</span>
+              {(
+                [
+                  { value: 2, label: "≥2季" },
+                  { value: 3, label: "≥3季" },
+                  { value: 1, label: "全部" },
+                ] as const
+              ).map((opt) => {
+                const active = teammateMinSharedSeasons === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setTeammateMinSharedSeasons(opt.value)}
+                    aria-pressed={active}
+                    className={`cursor-pointer px-2 py-0.5 font-semibold transition-colors ${
+                      active ? "bg-ink text-surface" : "text-ink-secondary hover:text-ink"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </fieldset>
+          </div>
+        )}
       </header>
 
       {/* Active View Body (mutually exclusive mount cleanly releases inactive RAF & Worker) */}
@@ -973,9 +1039,39 @@ export function TransferArenaClient() {
             clubFocusDirection={clubFocusDirection}
             clubVisibleEdgeCounts={clubVisibleEdgeCounts}
             onChangeClubFocusDirection={setClubFocusDirection}
-            onSelectTransfer={toggleSelectTransfer}
+            onSelectTransfer={handleToggleSelectTransferFromCard}
             onClearFocus={clearFocus}
           />
+
+          {/* Empty Filter State Overlay (Timeline) */}
+          {!loading && !errorMessage && layout && layout.edges.length === 0 && (
+            <div className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center">
+              <div className="flex flex-col items-center gap-3 border border-border-strong bg-surface-elevated px-6 py-5 text-center shadow-sm">
+                <div className="text-sm font-bold text-ink">当前筛选条件下暂无跨队转会记录</div>
+                <p className="max-w-xs text-xs text-ink-muted">
+                  所选赛季或俱乐部组合下没有符合条件的 PEL 俱乐部间跨队流动。
+                </p>
+                <div className="flex items-center gap-2 pt-1">
+                  {clubFilterMode === "between" && selectedFranchiseIds.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setClubFilterMode("involving")}
+                      className="cursor-pointer border border-border-default bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-border-strong"
+                    >
+                      切回「涉及所选」
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetTimelineFilters}
+                    className="cursor-pointer bg-ink px-3 py-1.5 text-xs font-semibold text-surface hover:opacity-90"
+                  >
+                    重置筛选
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Layer 4b: Lightweight Hover Follow Tooltip */}
           <TransferHoverTooltip
@@ -1003,10 +1099,9 @@ export function TransferArenaClient() {
               />
             )}
 
-            {frameMetrics && (
-              <div className="hidden border border-border-subtle bg-surface/90 px-2 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums lg:block">
-                {frameMetrics.visibleEdges}/{frameMetrics.totalEdges} EDGES · LOD{" "}
-                {frameMetrics.lodLevel} · {frameMetrics.frameTimeMs.toFixed(1)}ms
+            {layout && (
+              <div className="border border-border-subtle bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-ink-secondary tabular-nums">
+                {layout.edges.length} 笔跨队转会 · {layout.lanes.length} 支俱乐部
               </div>
             )}
 
@@ -1033,10 +1128,10 @@ export function TransferArenaClient() {
               <button
                 type="button"
                 onClick={() => rendererRef.current?.fitAll(true)}
-                aria-label="重置视角"
+                aria-label="全景适配"
                 className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
               >
-                Fit
+                适配
               </button>
             </div>
           </div>

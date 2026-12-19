@@ -3,11 +3,11 @@
 import {
   buildTeammateAdjacency,
   type CameraState,
+  filterTeammateGraph,
   findShortestTeammatePath,
   formatCoStintEdgeBadge,
   type Point2D,
   TeammateCanvasRenderer,
-  type TeammateFrameMetrics,
 } from "@pel/graph-engine";
 import type {
   FranchiseSummary,
@@ -40,6 +40,33 @@ interface HoverEdgeTip {
   pos: Point2D;
 }
 
+/** Module-level LRU cache of settled force-layout coordinates for instant 0ms tab switches */
+const MAX_CACHED_LAYOUTS = 12;
+const settledPositionsCache = new Map<string, Float32Array>();
+
+function getCachedPositions(key: string): Float32Array | null {
+  const hit = settledPositionsCache.get(key);
+  if (!hit) {
+    return null;
+  }
+  // Refresh LRU order & return a fresh copy so renderer mutations don't corrupt the cache
+  settledPositionsCache.delete(key);
+  settledPositionsCache.set(key, hit);
+  return new Float32Array(hit);
+}
+
+function setCachedPositions(key: string, positions: Float32Array): void {
+  if (settledPositionsCache.has(key)) {
+    settledPositionsCache.delete(key);
+  } else if (settledPositionsCache.size >= MAX_CACHED_LAYOUTS) {
+    const oldestKey = settledPositionsCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      settledPositionsCache.delete(oldestKey);
+    }
+  }
+  settledPositionsCache.set(key, new Float32Array(positions));
+}
+
 export function TeammateArenaView({
   graph,
   loading,
@@ -50,33 +77,37 @@ export function TeammateArenaView({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<TeammateCanvasRenderer | null>(null);
   const workerRef = useRef<Worker | null>(null);
-  const userInteractedRef = useRef(false);
-  const hasAutoFitSettledRef = useRef(false);
 
   const [cameraState, setCameraState] = useState<CameraState>({ x: 0, y: 0, zoom: 1 });
-  const [simStatus, setSimStatus] = useState<"INIT" | "SIMULATING" | "SETTLED">("INIT");
-  const [simTick, setSimTick] = useState(0);
-  const [frameMetrics, setFrameMetrics] = useState<TeammateFrameMetrics | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
   const [hoverNodeTip, setHoverNodeTip] = useState<HoverNodeTip | null>(null);
   const [hoverEdgeTip, setHoverEdgeTip] = useState<HoverEdgeTip | null>(null);
+  const [hoveredCardEdgeId, setHoveredCardEdgeId] = useState<string | null>(null);
 
   const focusedPlayerId = useCanvasStore((s) => s.teammateFocusedPlayerId);
   const focusedFranchiseId = useCanvasStore((s) => s.teammateFocusedFranchiseId);
   const selectedEdgeId = useCanvasStore((s) => s.teammateSelectedEdgeId);
+  const minSharedSeasons = useCanvasStore((s) => s.teammateMinSharedSeasons);
+  const selectedSeasonCodes = useCanvasStore((s) => s.teammateSelectedSeasonCodes);
+  const selectedFranchiseIds = useCanvasStore((s) => s.teammateSelectedFranchiseIds);
+  const egoMode = useCanvasStore((s) => s.teammateEgoMode);
   const pathSourcePlayerId = useCanvasStore((s) => s.pathSourcePlayerId);
   const pathTargetPlayerId = useCanvasStore((s) => s.pathTargetPlayerId);
 
   const focusTeammatePlayer = useCanvasStore((s) => s.focusTeammatePlayer);
   const focusTeammateFranchise = useCanvasStore((s) => s.focusTeammateFranchise);
   const selectTeammateEdge = useCanvasStore((s) => s.selectTeammateEdge);
+  const setTeammateMinSharedSeasons = useCanvasStore((s) => s.setTeammateMinSharedSeasons);
+  const setTeammateEgoMode = useCanvasStore((s) => s.setTeammateEgoMode);
+  const resetTeammateFilters = useCanvasStore((s) => s.resetTeammateFilters);
   const setPathSourcePlayer = useCanvasStore((s) => s.setPathSourcePlayer);
   const setPathTargetPlayer = useCanvasStore((s) => s.setPathTargetPlayer);
   const swapPathPlayers = useCanvasStore((s) => s.swapPathPlayers);
   const clearPath = useCanvasStore((s) => s.clearPath);
   const clearTeammateFocus = useCanvasStore((s) => s.clearTeammateFocus);
 
-  // Build deterministic adjacency & fast lookup maps
-  const adjacency = useMemo(() => {
+  // 1. Full unfiltered adjacency powers Six-Degree BFS shortest path & player picker
+  const fullAdjacency = useMemo(() => {
     if (!graph) return null;
     return buildTeammateAdjacency(graph.nodes, graph.edges);
   }, [graph]);
@@ -90,19 +121,67 @@ export function TeammateArenaView({
     return map;
   }, [graph]);
 
-  // Compute BFS six-degree shortest path in real time
   const activePath = useMemo(() => {
-    if (!adjacency || !pathSourcePlayerId || !pathTargetPlayerId) {
+    if (!fullAdjacency || !pathSourcePlayerId || !pathTargetPlayerId) {
       return null;
     }
-    return findShortestTeammatePath(adjacency, pathSourcePlayerId, pathTargetPlayerId);
-  }, [adjacency, pathSourcePlayerId, pathTargetPlayerId]);
+    return findShortestTeammatePath(fullAdjacency, pathSourcePlayerId, pathTargetPlayerId);
+  }, [fullAdjacency, pathSourcePlayerId, pathTargetPlayerId]);
+
+  // 2. Filtered display subgraph (strength threshold + season/club scope + optional ego star view)
+  const displayGraph = useMemo(() => {
+    if (!graph) return null;
+    const preserveNodes = activePath?.found ? activePath.nodeIds : [];
+    const preserveEdges = activePath?.found ? activePath.edges.map((e) => e.id) : [];
+    return filterTeammateGraph(graph, {
+      minSharedSeasons,
+      seasonCodes: selectedSeasonCodes,
+      franchiseIds: selectedFranchiseIds,
+      egoPlayerId: egoMode && focusedPlayerId ? focusedPlayerId : null,
+      preservePathNodeIds: preserveNodes,
+      preservePathEdgeIds: preserveEdges,
+    });
+  }, [
+    graph,
+    minSharedSeasons,
+    selectedSeasonCodes,
+    selectedFranchiseIds,
+    egoMode,
+    focusedPlayerId,
+    activePath,
+  ]);
+
+  const displayAdjacency = useMemo(() => {
+    if (!displayGraph) return null;
+    return buildTeammateAdjacency(displayGraph.nodes, displayGraph.edges);
+  }, [displayGraph]);
+
+  const layoutCacheKey = useMemo(() => {
+    if (!displayGraph) return "";
+    const pathKey = activePath?.found ? activePath.nodeIds.join(">") : "";
+    return [
+      `s:${minSharedSeasons}`,
+      `sc:${[...selectedSeasonCodes].sort().join(",")}`,
+      `fc:${[...selectedFranchiseIds].sort().join(",")}`,
+      `ego:${egoMode && focusedPlayerId ? focusedPlayerId : ""}`,
+      `p:${pathKey}`,
+      `n:${displayGraph.nodes.length}:e:${displayGraph.edges.length}`,
+    ].join("|");
+  }, [
+    displayGraph,
+    minSharedSeasons,
+    selectedSeasonCodes,
+    selectedFranchiseIds,
+    egoMode,
+    focusedPlayerId,
+    activePath,
+  ]);
 
   const postToWorker = useCallback((msg: ForceWorkerInMessage) => {
     workerRef.current?.postMessage(msg);
   }, []);
 
-  // 1. Mount Canvas2D TeammateCanvasRenderer
+  // 3. Mount Canvas2D TeammateCanvasRenderer
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -115,25 +194,30 @@ export function TeammateArenaView({
         setCameraState(state);
       },
       onSelectNode: (node) => {
-        userInteractedRef.current = true;
+        setHoverNodeTip(null);
+        setHoverEdgeTip(null);
         focusTeammatePlayer(node.id);
+        renderer.focusPlayerNeighborhood(node.id, true);
       },
       onHoverNode: (node, pos) => {
         setHoverNodeTip(node && pos ? { node, pos } : null);
       },
       onSelectEdge: (edge) => {
-        userInteractedRef.current = true;
+        setHoverNodeTip(null);
+        setHoverEdgeTip(null);
         selectTeammateEdge(edge.id);
+        renderer.focusNodes([edge.source, edge.target], true);
       },
       onHoverEdge: (edge, pos) => {
         setHoverEdgeTip(edge && pos ? { edge, pos } : null);
       },
       onSelectBackground: () => {
+        setHoverNodeTip(null);
+        setHoverEdgeTip(null);
+        setHoveredCardEdgeId(null);
         clearTeammateFocus();
       },
       onDragNodeStart: (nodeIndex, worldPos) => {
-        userInteractedRef.current = true;
-        setSimStatus("SIMULATING");
         postToWorker({ type: "pinNode", index: nodeIndex, x: worldPos.x, y: worldPos.y });
       },
       onDragNodeMove: (nodeIndex, worldPos) => {
@@ -141,9 +225,6 @@ export function TeammateArenaView({
       },
       onDragNodeEnd: (nodeIndex) => {
         postToWorker({ type: "unpinNode", index: nodeIndex });
-      },
-      onFrameMetrics: (metrics) => {
-        setFrameMetrics(metrics);
       },
     });
     rendererRef.current = renderer;
@@ -154,19 +235,28 @@ export function TeammateArenaView({
     };
   }, [focusTeammatePlayer, selectTeammateEdge, clearTeammateFocus, postToWorker]);
 
-  // 2. Initialize Web Worker & feed graph to renderer when graph loads
+  // 4. Feed displayGraph to renderer & restore cached settled layout or pre-warm in Worker
   useEffect(() => {
-    if (!graph || !rendererRef.current) {
+    if (!displayGraph || !rendererRef.current) {
       return;
     }
 
     const renderer = rendererRef.current;
-    renderer.setGraph(graph);
-    userInteractedRef.current = false;
-    hasAutoFitSettledRef.current = false;
-    setSimStatus("SIMULATING");
-    setSimTick(0);
+    renderer.setGraph(displayGraph);
 
+    if (displayGraph.nodes.length === 0) {
+      setIsSimulating(false);
+      return;
+    }
+
+    const cached = getCachedPositions(layoutCacheKey);
+    if (cached && cached.length === displayGraph.nodes.length * 2) {
+      setIsSimulating(false);
+      renderer.updatePositions(cached, true);
+      return;
+    }
+
+    setIsSimulating(true);
     const worker = new Worker(new URL("../../workers/force-layout.worker.ts", import.meta.url), {
       type: "module",
     });
@@ -180,22 +270,14 @@ export function TeammateArenaView({
         return;
       }
 
-      const shouldAutoFit =
-        !receivedFirstFrame ||
-        (msg.settled && !userInteractedRef.current && !hasAutoFitSettledRef.current);
-
+      const shouldAutoFit = !receivedFirstFrame;
       if (!receivedFirstFrame) {
         receivedFirstFrame = true;
       }
 
-      setSimTick(msg.tick);
       if (msg.settled) {
-        setSimStatus("SETTLED");
-        if (shouldAutoFit) {
-          hasAutoFitSettledRef.current = true;
-        }
-      } else {
-        setSimStatus("SIMULATING");
+        setIsSimulating(false);
+        setCachedPositions(layoutCacheKey, msg.positions);
       }
 
       rendererRef.current.updatePositions(msg.positions, shouldAutoFit);
@@ -203,13 +285,13 @@ export function TeammateArenaView({
 
     const initMessage: ForceWorkerInMessage = {
       type: "init",
-      nodes: graph.nodes.map((n) => ({
+      nodes: displayGraph.nodes.map((n) => ({
         id: n.id,
         primaryFranchiseId: n.primaryFranchiseId,
         teammateCount: n.teammateCount,
         topBidCount: n.topBidCount,
       })),
-      edges: graph.edges.map((e) => ({
+      edges: displayGraph.edges.map((e) => ({
         source: e.source,
         target: e.target,
         sharedSeasonsCount: e.sharedSeasonsCount,
@@ -228,38 +310,45 @@ export function TeammateArenaView({
         workerRef.current = null;
       }
     };
-  }, [graph]);
+  }, [displayGraph, layoutCacheKey]);
 
-  // 3. Sync highlight state (player focus, edge selection, franchise highlight, active BFS path)
+  // 5. Sync highlight state (player focus, edge selection, card neighbor hover, franchise, BFS path)
   useEffect(() => {
+    setHoverNodeTip(null);
+    setHoverEdgeTip(null);
     rendererRef.current?.setHighlight({
       focusedPlayerId,
       focusedFranchiseId,
       selectedEdgeId,
+      hoveredEdgeId: hoveredCardEdgeId,
       activePath,
     });
-  }, [focusedPlayerId, focusedFranchiseId, selectedEdgeId, activePath]);
+  }, [focusedPlayerId, focusedFranchiseId, selectedEdgeId, hoveredCardEdgeId, activePath]);
 
-  // 4. Smooth camera flight when BFS shortest path resolves
+  // 6. Smooth camera flight when BFS shortest path resolves
   useEffect(() => {
     if (activePath?.found && activePath.nodeIds.length > 0) {
-      userInteractedRef.current = true;
       rendererRef.current?.focusNodes(activePath.nodeIds, true);
     }
   }, [activePath]);
 
-  // 5. Respond to Cmd+K entity selection signals from parent shell
+  // 7. Respond to Cmd+K entity selection signals from parent shell (relaxing filters if hidden)
   useEffect(() => {
-    if (!focusCommandSignal || !graph) {
+    if (!focusCommandSignal || !graph || !displayGraph) {
       return;
     }
-    userInteractedRef.current = true;
     if (focusCommandSignal.kind === "player") {
+      const visibleNow = displayGraph.nodes.some((n) => n.id === focusCommandSignal.id);
       focusTeammatePlayer(focusCommandSignal.id);
-      rendererRef.current?.focusPlayer(focusCommandSignal.id, true);
+      if (!visibleNow) {
+        setTeammateMinSharedSeasons(1);
+        setTeammateEgoMode(false);
+        return;
+      }
+      rendererRef.current?.focusPlayerNeighborhood(focusCommandSignal.id, true);
     } else {
       focusTeammateFranchise(focusCommandSignal.id);
-      const clubPlayerIds = graph.nodes
+      const clubPlayerIds = displayGraph.nodes
         .filter(
           (n) =>
             n.primaryFranchiseId === focusCommandSignal.id ||
@@ -270,63 +359,74 @@ export function TeammateArenaView({
         rendererRef.current?.focusNodes(clubPlayerIds, true);
       }
     }
-  }, [focusCommandSignal, graph, focusTeammatePlayer, focusTeammateFranchise]);
+  }, [
+    focusCommandSignal,
+    graph,
+    displayGraph,
+    focusTeammatePlayer,
+    focusTeammateFranchise,
+    setTeammateMinSharedSeasons,
+    setTeammateEgoMode,
+  ]);
 
   const handleFocusPlayerAndFly = useCallback(
     (playerId: string) => {
-      userInteractedRef.current = true;
+      setHoveredCardEdgeId(null);
       focusTeammatePlayer(playerId);
-      rendererRef.current?.focusPlayer(playerId, true);
+      const visibleNow = displayGraph?.nodes.some((n) => n.id === playerId) ?? false;
+      if (!visibleNow) {
+        setTeammateMinSharedSeasons(1);
+        return;
+      }
+      rendererRef.current?.focusPlayerNeighborhood(playerId, true);
     },
-    [focusTeammatePlayer],
+    [focusTeammatePlayer, displayGraph, setTeammateMinSharedSeasons],
   );
 
   const handleFocusFranchiseAndFly = useCallback(
     (franchiseId: string) => {
-      if (!graph) return;
-      userInteractedRef.current = true;
+      if (!displayGraph) return;
       focusTeammateFranchise(franchiseId);
-      const ids = graph.nodes
+      const ids = displayGraph.nodes
         .filter((n) => n.primaryFranchiseId === franchiseId || n.currentFranchiseId === franchiseId)
         .map((n) => n.id);
       if (ids.length > 0) {
         rendererRef.current?.focusNodes(ids, true);
       }
     },
-    [graph, focusTeammateFranchise],
+    [displayGraph, focusTeammateFranchise],
   );
 
   const handleSelectEdgeAndFly = useCallback(
     (edge: TeammateGraphEdge) => {
-      userInteractedRef.current = true;
       selectTeammateEdge(edge.id);
       rendererRef.current?.focusNodes([edge.source, edge.target], true);
     },
     [selectTeammateEdge],
   );
 
-  const handleReheat = useCallback(() => {
-    setSimStatus("SIMULATING");
-    postToWorker({ type: "reheat", alpha: 0.6 });
-  }, [postToWorker]);
-
-  // Derived data for Detail Card
-  const nodeById = adjacency?.nodeById ?? new Map<string, TeammateGraphNode>();
-  const focusedPlayer = focusedPlayerId ? (nodeById.get(focusedPlayerId) ?? null) : null;
+  // Derived data for Detail Card & Path Probe
+  const fullNodeById = fullAdjacency?.nodeById ?? new Map<string, TeammateGraphNode>();
+  const focusedPlayer = focusedPlayerId ? (fullNodeById.get(focusedPlayerId) ?? null) : null;
   const focusedPlayerNeighbors = useMemo(() => {
-    if (!focusedPlayerId || !adjacency) return [];
-    return adjacency.adjacency.get(focusedPlayerId) ?? [];
-  }, [focusedPlayerId, adjacency]);
+    if (!focusedPlayerId) return [];
+    const activeAdj = displayAdjacency ?? fullAdjacency;
+    const fromDisplay = activeAdj?.adjacency.get(focusedPlayerId);
+    if (fromDisplay && fromDisplay.length > 0) {
+      return fromDisplay;
+    }
+    return fullAdjacency?.adjacency.get(focusedPlayerId) ?? [];
+  }, [focusedPlayerId, displayAdjacency, fullAdjacency]);
 
   const selectedEdge =
-    selectedEdgeId && adjacency ? (adjacency.edgeById.get(selectedEdgeId) ?? null) : null;
+    selectedEdgeId && fullAdjacency ? (fullAdjacency.edgeById.get(selectedEdgeId) ?? null) : null;
   const focusedFranchise = focusedFranchiseId
     ? (franchiseById.get(focusedFranchiseId) ?? null)
     : null;
   const focusedFranchisePlayerCount = useMemo(() => {
-    if (!focusedFranchiseId || !graph) return 0;
+    if (!focusedFranchiseId || !displayGraph) return 0;
     let count = 0;
-    for (const n of graph.nodes) {
+    for (const n of displayGraph.nodes) {
       if (
         n.primaryFranchiseId === focusedFranchiseId ||
         n.currentFranchiseId === focusedFranchiseId
@@ -335,9 +435,11 @@ export function TeammateArenaView({
       }
     }
     return count;
-  }, [focusedFranchiseId, graph]);
+  }, [focusedFranchiseId, displayGraph]);
 
   const zoomPercent = Math.round(cameraState.zoom * 100);
+  const isEmptyFiltered =
+    !loading && !errorMessage && displayGraph !== null && displayGraph.nodes.length === 0;
 
   return (
     <>
@@ -348,23 +450,17 @@ export function TeammateArenaView({
         className="block h-full w-full touch-none"
       />
 
-      {/* Layer 2: Top-Left Six-Degree Teammate Path Probe (Chamfer surface #2 in Teammate view) */}
+      {/* Layer 2: Top-Left Collapsible & Draggable Six-Degree Teammate Path Probe */}
       {graph && (
         <TeammatePathProbe
           nodes={graph.nodes}
-          nodeById={nodeById}
+          nodeById={fullNodeById}
           franchiseById={franchiseById}
           sourcePlayerId={pathSourcePlayerId}
           targetPlayerId={pathTargetPlayerId}
           activePath={activePath}
-          onSelectSource={(id) => {
-            userInteractedRef.current = true;
-            setPathSourcePlayer(id);
-          }}
-          onSelectTarget={(id) => {
-            userInteractedRef.current = true;
-            setPathTargetPlayer(id);
-          }}
+          onSelectSource={setPathSourcePlayer}
+          onSelectTarget={setPathTargetPlayer}
           onSwap={swapPathPlayers}
           onClearPath={clearPath}
           onFocusNode={handleFocusPlayerAndFly}
@@ -373,25 +469,62 @@ export function TeammateArenaView({
         />
       )}
 
-      {/* Layer 3: Top-Right On-Demand 45° Chamfer Detail Card (Chamfer surface #3) */}
+      {/* Layer 3: Draggable On-Demand 45° Chamfer Detail Card */}
       <TeammateDetailCard
         focusedPlayer={focusedPlayer}
         focusedPlayerNeighbors={focusedPlayerNeighbors}
         selectedEdge={selectedEdge}
         focusedFranchise={focusedFranchise}
         focusedFranchisePlayerCount={focusedFranchisePlayerCount}
-        nodeById={nodeById}
+        egoMode={egoMode}
+        onToggleEgoMode={() => setTeammateEgoMode(!egoMode)}
+        onHoverNeighborEdge={setHoveredCardEdgeId}
+        nodeById={fullNodeById}
         franchiseById={franchiseById}
         onFocusPlayer={handleFocusPlayerAndFly}
         onSetPathSource={(id) => setPathSourcePlayer(id)}
         onSetPathTarget={(id) => setPathTargetPlayer(id)}
         onSwitchToTimelineFocusPlayer={onSwitchToTimelineFocusPlayer}
-        onClearFocus={clearTeammateFocus}
+        onClearFocus={() => {
+          setHoveredCardEdgeId(null);
+          clearTeammateFocus();
+        }}
       />
+
+      {/* Empty Filter State */}
+      {isEmptyFiltered && (
+        <div className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3 border border-border-strong bg-surface-elevated px-6 py-5 text-center shadow-sm">
+            <div className="text-sm font-bold text-ink">当前筛选条件下暂无共事关系</div>
+            <p className="max-w-xs text-xs text-ink-muted">
+              可尝试降低最低共事赛季要求（如切换至「全部」），或清空当前赛季 / 俱乐部筛选。
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              {minSharedSeasons > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setTeammateMinSharedSeasons(1)}
+                  className="cursor-pointer border border-border-default bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-border-strong"
+                >
+                  显示全部共事（含 1 季）
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetTeammateFilters}
+                className="cursor-pointer bg-ink px-3 py-1.5 text-xs font-semibold text-surface hover:opacity-90"
+              >
+                重置筛选
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Lightweight Hover Tooltip */}
       {hoverNodeTip && (
         <div
+          role="tooltip"
           className="pointer-events-none fixed z-30 border border-border-strong bg-surface-elevated/95 px-2.5 py-1.5 text-xs shadow-sm"
           style={{
             left: Math.min(hoverNodeTip.pos.x + 14, window.innerWidth - 220),
@@ -419,13 +552,14 @@ export function TeammateArenaView({
           </div>
           <div className="font-mono text-[10px] text-ink-secondary">
             {hoverNodeTip.node.teammateCount} 位队友 · {hoverNodeTip.node.seasonCount} 赛季 ·
-            拖拽可牵引
+            点击聚焦队友圈
           </div>
         </div>
       )}
 
       {!hoverNodeTip && hoverEdgeTip && (
         <div
+          role="tooltip"
           className="pointer-events-none fixed z-30 border border-border-strong bg-surface-elevated/95 px-2.5 py-1.5 text-xs shadow-sm"
           style={{
             left: Math.min(hoverEdgeTip.pos.x + 14, window.innerWidth - 240),
@@ -433,8 +567,8 @@ export function TeammateArenaView({
           }}
         >
           <div className="font-semibold text-ink">
-            {nodeById.get(hoverEdgeTip.edge.source)?.handle ?? hoverEdgeTip.edge.source} ↔{" "}
-            {nodeById.get(hoverEdgeTip.edge.target)?.handle ?? hoverEdgeTip.edge.target}
+            {fullNodeById.get(hoverEdgeTip.edge.source)?.handle ?? hoverEdgeTip.edge.source} ↔{" "}
+            {fullNodeById.get(hoverEdgeTip.edge.target)?.handle ?? hoverEdgeTip.edge.target}
           </div>
           <div className="font-mono text-[10px] text-ink-secondary">
             {formatCoStintEdgeBadge(hoverEdgeTip.edge)} · 点击查看共事清单
@@ -442,31 +576,23 @@ export function TeammateArenaView({
         </div>
       )}
 
-      {/* Layer 4: Bottom-Left Unified Zoom Capsule & Worker Telemetry */}
+      {/* Layer 4: Bottom-Left Clean Human-Readable Summary & Zoom Capsule */}
       <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col items-start gap-1.5">
-        {graph && (
-          <div className="hidden items-center gap-2 border border-border-subtle bg-surface/90 px-2.5 py-1 font-mono text-[10px] text-ink-muted tabular-nums lg:flex">
+        {displayGraph && (
+          <div className="flex items-center gap-2 border border-border-subtle bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-ink-secondary tabular-nums">
             <span>
-              {graph.nodes.length} NODES · {graph.edges.length} EDGES
+              {displayGraph.nodes.length} 名选手 · {displayGraph.edges.length} 条共事关系
             </span>
-            <span className="text-border-default">|</span>
-            <span
-              className={`inline-flex items-center gap-1 font-bold ${
-                simStatus === "SETTLED" ? "text-ink" : "text-accent-marquee"
-              }`}
-            >
-              <span
-                className={`inline-block h-1.5 w-1.5 rounded-full ${
-                  simStatus === "SETTLED" ? "bg-ink" : "bg-accent-marquee"
-                }`}
-              />
-              {simStatus}
-              {simTick > 0 ? ` (#${simTick})` : ""}
-            </span>
-            {frameMetrics && (
+            {egoMode && focusedPlayer && (
               <>
                 <span className="text-border-default">|</span>
-                <span>{frameMetrics.frameTimeMs.toFixed(1)}ms</span>
+                <span className="font-semibold text-ink">{focusedPlayer.handle} 队友圈</span>
+              </>
+            )}
+            {isSimulating && (
+              <>
+                <span className="text-border-default">|</span>
+                <span className="text-ink-muted">微调排布中...</span>
               </>
             )}
           </div>
@@ -475,10 +601,7 @@ export function TeammateArenaView({
         <div className="flex items-center border border-border-default bg-surface-elevated/95 font-mono text-xs shadow-xs backdrop-blur-xs">
           <button
             type="button"
-            onClick={() => {
-              userInteractedRef.current = true;
-              rendererRef.current?.zoomBy(0.82);
-            }}
+            onClick={() => rendererRef.current?.zoomBy(0.82)}
             aria-label="缩小图谱"
             className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
           >
@@ -489,10 +612,7 @@ export function TeammateArenaView({
           </span>
           <button
             type="button"
-            onClick={() => {
-              userInteractedRef.current = true;
-              rendererRef.current?.zoomBy(1.22);
-            }}
+            onClick={() => rendererRef.current?.zoomBy(1.22)}
             aria-label="放大图谱"
             className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
           >
@@ -504,16 +624,7 @@ export function TeammateArenaView({
             aria-label="全景适配"
             className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
           >
-            Fit
-          </button>
-          <button
-            type="button"
-            onClick={handleReheat}
-            aria-label="重热物理布局"
-            title="重新触发力导向模拟"
-            className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
-          >
-            Reheat
+            适配
           </button>
         </div>
       </div>
@@ -522,7 +633,7 @@ export function TeammateArenaView({
       {loading && (
         <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-canvas/75">
           <div className="border border-border-default bg-surface-elevated px-5 py-3 font-mono text-xs font-medium text-ink">
-            正在构建 PEL 选手共事关系网络与力导向引擎...
+            正在构建 PEL 选手共事关系星图...
           </div>
         </div>
       )}

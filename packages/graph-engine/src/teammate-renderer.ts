@@ -503,7 +503,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
     const pathNodeSet = new Set<string>(activePath ? activePath.nodeIds : []);
     const pathEdgeSet = new Set<string>(activePath ? activePath.edges.map((e) => e.id) : []);
 
-    const activePlayerId = highlight.hoveredPlayerId ?? highlight.focusedPlayerId;
+    const activePlayerId = highlight.focusedPlayerId ?? highlight.hoveredPlayerId;
     const oneHopNodeSet = new Set<string>();
     const oneHopEdgeSet = new Set<string>();
     if (activePlayerId) {
@@ -546,6 +546,52 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
     const hasPlayerOrEdgeFocus = activePlayerId !== null || activeEdge !== null;
     const hasFranchiseFocus = highlight.focusedFranchiseId !== null && franchiseNodeSet.size > 0;
     const hasAnyDimming = hasPathMode || hasPlayerOrEdgeFocus || hasFranchiseFocus;
+
+    // 1b. Subtle club constellation watermark labels in unfocused panorama so dynasties are readable
+    if (!hasAnyDimming && cam.zoom <= 1.45 && totalNodes >= 12) {
+      const clubBuckets = new Map<string, { sumX: number; sumY: number; count: number }>();
+      for (let i = 0; i < totalNodes; i += 1) {
+        const node = graph.nodes[i];
+        const clubId = node?.primaryFranchiseId;
+        if (!clubId) {
+          continue;
+        }
+        const px = positions[i * 2];
+        const py = positions[i * 2 + 1];
+        if (px === undefined || py === undefined || !Number.isFinite(px) || !Number.isFinite(py)) {
+          continue;
+        }
+        const bucket = clubBuckets.get(clubId) ?? { sumX: 0, sumY: 0, count: 0 };
+        bucket.sumX += px;
+        bucket.sumY += py;
+        bucket.count += 1;
+        clubBuckets.set(clubId, bucket);
+      }
+
+      ctx.save();
+      ctx.font =
+        '800 italic 18px "Inter", "JetBrains Mono", "PingFang SC", ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(15, 23, 42, 0.13)";
+
+      for (const [clubId, bucket] of clubBuckets.entries()) {
+        if (bucket.count < 4) {
+          continue;
+        }
+        const club = franchiseById.get(clubId);
+        if (!club) {
+          continue;
+        }
+        const sx = (bucket.sumX / bucket.count) * cam.zoom + cam.x;
+        const sy = (bucket.sumY / bucket.count) * cam.zoom + cam.y;
+        if (sx < 40 || sx > viewportWidth - 40 || sy < 72 || sy > viewportHeight - 64) {
+          continue;
+        }
+        ctx.fillText(club.canonicalCode, sx, sy);
+      }
+      ctx.restore();
+    }
 
     // Viewport culling via node Quadtree
     const padWorld = 64 * invZoom;
@@ -610,7 +656,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
     ctx.scale(cam.zoom, cam.zoom);
     ctx.lineCap = "round";
 
-    // Pass 2a: Quiet background edges (#CBD0D6 normal, #E2E5EA when dimmed)
+    // Pass 2a: Quiet background edges graded by sharedSeasonsCount so core dynasties stand out cleanly
     for (let i = 0; i < quietEdges.length; i += 1) {
       const edge = quietEdges[i];
       if (!edge) {
@@ -621,18 +667,23 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       if (sIdx === undefined || tIdx === undefined) {
         continue;
       }
-      const baseW = hasAnyDimming
-        ? 0.68
-        : 0.78 + Math.min(1.35, (edge.sharedSeasonsCount - 1) * 0.28);
+      const shared = edge.sharedSeasonsCount;
+      const baseW = hasAnyDimming ? 0.58 : shared >= 4 ? 1.75 : shared >= 2 ? 1.15 : 0.65;
       ctx.beginPath();
       ctx.moveTo(positions[sIdx * 2] ?? 0, positions[sIdx * 2 + 1] ?? 0);
       ctx.lineTo(positions[tIdx * 2] ?? 0, positions[tIdx * 2 + 1] ?? 0);
-      ctx.strokeStyle = hasAnyDimming ? PEL_TOKENS.color.edgeMuted : PEL_TOKENS.color.edgeDefault;
+      ctx.strokeStyle = hasAnyDimming
+        ? PEL_TOKENS.color.edgeMuted
+        : shared >= 4
+          ? "rgba(71, 85, 105, 0.68)"
+          : shared >= 2
+            ? "rgba(148, 163, 184, 0.58)"
+            : "rgba(188, 195, 206, 0.36)";
       ctx.lineWidth = baseW * invZoom;
       ctx.stroke();
     }
 
-    // Pass 2b: 1-hop focused / club-focused edges (#0D0F12 ink-black)
+    // Pass 2b: 1-hop focused / club-focused edges graded by shared seasons (selected/hovered edge highlighted)
     for (let i = 0; i < focusEdges.length; i += 1) {
       const edge = focusEdges[i];
       if (!edge) {
@@ -644,15 +695,18 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         continue;
       }
       const isSelectedEdge = activeEdgeId === edge.id;
-      const baseW = isSelectedEdge
-        ? 2.85
-        : 1.55 + Math.min(1.1, (edge.sharedSeasonsCount - 1) * 0.28);
+      const shared = edge.sharedSeasonsCount;
+      const baseW = isSelectedEdge ? 3.0 : shared >= 4 ? 2.4 : shared >= 2 ? 1.75 : 1.15;
       ctx.beginPath();
       ctx.moveTo(positions[sIdx * 2] ?? 0, positions[sIdx * 2 + 1] ?? 0);
       ctx.lineTo(positions[tIdx * 2] ?? 0, positions[tIdx * 2 + 1] ?? 0);
       ctx.strokeStyle = isSelectedEdge
         ? PEL_TOKENS.color.accentMarquee
-        : PEL_TOKENS.color.inkPrimary;
+        : shared >= 4
+          ? PEL_TOKENS.color.inkPrimary
+          : shared >= 2
+            ? PEL_TOKENS.color.inkSecondary
+            : PEL_TOKENS.color.inkSubtle;
       ctx.lineWidth = baseW * invZoom;
       ctx.stroke();
     }
@@ -1343,10 +1397,12 @@ export class TeammateCanvasRenderer {
     }
     const wx = this.positions[idx * 2] ?? 0;
     const wy = this.positions[idx * 2 + 1] ?? 0;
-    const targetZoom = Math.max(1.35, Math.min(2.1, this.camera.getState().zoom));
+    const targetZoom = Math.max(1.25, Math.min(1.9, this.camera.getState().zoom));
+    // Shift center slightly left so default top-right detail card doesn't cover the focused node
+    const usableCenterX = Math.max(200, (this.viewportWidth - 340) * 0.5);
     const target: CameraState = {
       zoom: targetZoom,
-      x: this.viewportWidth * 0.5 - wx * targetZoom,
+      x: usableCenterX - wx * targetZoom,
       y: this.viewportHeight * 0.5 - wy * targetZoom,
     };
     if (animated) {
@@ -1356,6 +1412,24 @@ export class TeammateCanvasRenderer {
       this.options.onCameraChange?.(state);
     }
     this.scheduleRender();
+  }
+
+  /**
+   * Smoothly frames a focused player together with their 1-hop teammates while leaving room
+   * for the top-right detail card.
+   */
+  public focusPlayerNeighborhood(playerId: string, animated = true): void {
+    if (!this.adjacency) {
+      this.focusPlayer(playerId, animated);
+      return;
+    }
+    const neighbors = this.adjacency.adjacency.get(playerId) ?? [];
+    if (neighbors.length === 0) {
+      this.focusPlayer(playerId, animated);
+      return;
+    }
+    const nodeIds = [playerId, ...neighbors.slice(0, 24).map((n) => n.neighborId)];
+    this.focusNodes(nodeIds, animated);
   }
 
   public focusNodes(nodeIds: readonly string[], animated = true): void {
@@ -1406,17 +1480,18 @@ export class TeammateCanvasRenderer {
       this.viewportHeight,
       {
         top: 96,
-        right: 360,
+        right: 372,
         bottom: 96,
-        left: 330,
+        left: 64,
       },
     );
-    const clampedZoom = Math.min(target.zoom, 2.2);
+    const clampedZoom = Math.min(target.zoom, 2.0);
     const cx = (bounds.minX + bounds.maxX) * 0.5;
     const cy = (bounds.minY + bounds.maxY) * 0.5;
+    const safeCenterX = 64 + Math.max(200, this.viewportWidth - 64 - 372) * 0.5;
     const finalTarget: CameraState = {
       zoom: clampedZoom,
-      x: this.viewportWidth * 0.5 - cx * clampedZoom,
+      x: safeCenterX - cx * clampedZoom,
       y: this.viewportHeight * 0.5 - cy * clampedZoom,
     };
 
@@ -1519,10 +1594,77 @@ export class TeammateCanvasRenderer {
     };
   }
 
+  /**
+   * Computes allowed interactive node/edge sets when focus or path mode is active,
+   * so moving the mouse over dimmed background nodes never steals spotlight or hijacks clicks.
+   */
+  private getInteractiveFocusSets(): {
+    locked: boolean;
+    allowedNodes: Set<string>;
+    allowedEdges: Set<string>;
+  } {
+    const allowedNodes = new Set<string>();
+    const allowedEdges = new Set<string>();
+    const activePath =
+      this.highlight.activePath?.found && this.highlight.activePath.nodeIds.length > 0
+        ? this.highlight.activePath
+        : null;
+
+    if (activePath) {
+      for (const id of activePath.nodeIds) {
+        allowedNodes.add(id);
+      }
+      for (const edge of activePath.edges) {
+        allowedEdges.add(edge.id);
+      }
+      return { locked: true, allowedNodes, allowedEdges };
+    }
+
+    if (this.highlight.focusedPlayerId && this.adjacency) {
+      allowedNodes.add(this.highlight.focusedPlayerId);
+      const neighbors = this.adjacency.adjacency.get(this.highlight.focusedPlayerId) ?? [];
+      for (const entry of neighbors) {
+        allowedNodes.add(entry.neighborId);
+        allowedEdges.add(entry.edge.id);
+      }
+      return { locked: true, allowedNodes, allowedEdges };
+    }
+
+    if (this.highlight.selectedEdgeId && this.adjacency) {
+      const edge = this.adjacency.edgeById.get(this.highlight.selectedEdgeId);
+      if (edge) {
+        allowedNodes.add(edge.source);
+        allowedNodes.add(edge.target);
+        allowedEdges.add(edge.id);
+        return { locked: true, allowedNodes, allowedEdges };
+      }
+    }
+
+    if (this.highlight.focusedFranchiseId && this.graph) {
+      for (const node of this.graph.nodes) {
+        if (
+          node.primaryFranchiseId === this.highlight.focusedFranchiseId ||
+          node.currentFranchiseId === this.highlight.focusedFranchiseId
+        ) {
+          allowedNodes.add(node.id);
+        }
+      }
+      for (const edge of this.graph.edges) {
+        if (allowedNodes.has(edge.source) && allowedNodes.has(edge.target)) {
+          allowedEdges.add(edge.id);
+        }
+      }
+      return { locked: true, allowedNodes, allowedEdges };
+    }
+
+    return { locked: false, allowedNodes, allowedEdges };
+  }
+
   private hitTestNode(screenX: number, screenY: number): number | null {
     if (!this.graph || !this.nodeQuadtree || this.positions.length < 2) {
       return null;
     }
+    const { locked, allowedNodes } = this.getInteractiveFocusSets();
     const cam = this.camera.getState();
     const world = this.camera.screenToWorld(screenX, screenY);
     const invZoom = 1 / Math.max(0.25, cam.zoom);
@@ -1543,6 +1685,9 @@ export class TeammateCanvasRenderer {
       if (idx === undefined) continue;
       const node = this.graph.nodes[idx];
       if (!node) continue;
+      if (locked && !allowedNodes.has(node.id)) {
+        continue;
+      }
       const px = this.positions[idx * 2] ?? 0;
       const py = this.positions[idx * 2 + 1] ?? 0;
       const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
@@ -1564,6 +1709,7 @@ export class TeammateCanvasRenderer {
     if (!this.graph || this.positions.length < 2) {
       return null;
     }
+    const { locked, allowedEdges } = this.getInteractiveFocusSets();
     const cam = this.camera.getState();
     const world = this.camera.screenToWorld(screenX, screenY);
     const tolWorld = 6 / Math.max(0.35, cam.zoom);
@@ -1582,6 +1728,9 @@ export class TeammateCanvasRenderer {
       for (let i = 0; i < list.length; i += 1) {
         const edge = list[i];
         if (!edge) continue;
+        if (locked && !allowedEdges.has(edge.id)) {
+          continue;
+        }
         const sIdx = this.nodeIndexById.get(edge.source);
         const tIdx = this.nodeIndexById.get(edge.target);
         if (sIdx === undefined || tIdx === undefined) continue;

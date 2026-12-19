@@ -14,17 +14,19 @@ export interface ForceSimulationEdgeInput {
 }
 
 export interface ForceSimulationOptions {
-  /** Negative Coulomb charge strength (default: -260) */
+  /** Negative Coulomb charge strength (default: -420) */
   chargeStrength?: number;
   /** Barnes-Hut opening angle threshold (default: 0.78) */
   theta?: number;
-  /** Base Hooke spring rest distance in world units (default: 74) */
+  /** Base Hooke spring rest distance in world units (default: 108) */
   linkDistance?: number;
-  /** Base Hooke spring stiffness (default: 0.24) */
+  /** Base Hooke spring stiffness (default: 0.22) */
   linkStrength?: number;
-  /** Weak centering gravity pull toward (0, 0) (default: 0.048) */
+  /** Weak centering gravity pull toward (0, 0) (default: 0.024) */
   centerStrength?: number;
-  /** Extra world-space padding around colliding node circles (default: 7) */
+  /** Gentle club-constellation anchor pull keeping dynasties visually coherent (default: 0.055) */
+  clusterStrength?: number;
+  /** Extra world-space padding around colliding node circles (default: 11) */
   collisionPadding?: number;
   /** Initial annealing temperature alpha (default: 1.0) */
   alpha?: number;
@@ -202,10 +204,14 @@ export class ForceSimulation {
   private readonly pinned: Uint8Array;
   private readonly fx: Float64Array;
   private readonly fy: Float64Array;
+  private readonly hasClusterAnchor: Uint8Array;
+  private readonly anchorX: Float64Array;
+  private readonly anchorY: Float64Array;
 
   private readonly chargeStrength: number;
   private readonly thetaSq: number;
   private readonly centerStrength: number;
+  private readonly clusterStrength: number;
   private readonly collisionPadding: number;
   private readonly alphaMin: number;
   private readonly alphaDecay: number;
@@ -222,13 +228,14 @@ export class ForceSimulation {
     options?: ForceSimulationOptions,
   ) {
     this.nodeCount = nodes.length;
-    this.chargeStrength = options?.chargeStrength ?? -260;
+    this.chargeStrength = options?.chargeStrength ?? -420;
     const theta = options?.theta ?? 0.78;
     this.thetaSq = theta * theta;
-    const baseLinkDistance = options?.linkDistance ?? 74;
-    const baseLinkStrength = options?.linkStrength ?? 0.24;
-    this.centerStrength = options?.centerStrength ?? 0.048;
-    this.collisionPadding = options?.collisionPadding ?? 7;
+    const baseLinkDistance = options?.linkDistance ?? 108;
+    const baseLinkStrength = options?.linkStrength ?? 0.22;
+    this.centerStrength = options?.centerStrength ?? 0.024;
+    this.clusterStrength = options?.clusterStrength ?? 0.055;
+    this.collisionPadding = options?.collisionPadding ?? 11;
     this.alpha = options?.alpha ?? 1.0;
     this.alphaMin = options?.alphaMin ?? 0.004;
     this.alphaDecay = options?.alphaDecay ?? 0.022;
@@ -246,6 +253,9 @@ export class ForceSimulation {
     this.pinned = new Uint8Array(this.nodeCount);
     this.fx = new Float64Array(this.nodeCount);
     this.fy = new Float64Array(this.nodeCount);
+    this.hasClusterAnchor = new Uint8Array(this.nodeCount);
+    this.anchorX = new Float64Array(this.nodeCount);
+    this.anchorY = new Float64Array(this.nodeCount);
 
     // Deterministic franchise sector clustering for initial placement
     const franchiseOrder: string[] = [];
@@ -277,7 +287,8 @@ export class ForceSimulation {
     }
 
     const sectorCount = Math.max(1, franchiseOrder.length);
-    const sectorRingRadius = Math.max(140, Math.sqrt(Math.max(1, this.nodeCount)) * 18);
+    const sectorRingRadius =
+      sectorCount <= 1 ? 0 : Math.max(210, Math.sqrt(Math.max(1, this.nodeCount)) * 26);
     const countInSector = new Int32Array(sectorCount);
 
     for (let i = 0; i < nodes.length; i += 1) {
@@ -294,9 +305,15 @@ export class ForceSimulation {
       const centerX = Math.cos(sectorAngle) * sectorRingRadius;
       const centerY = Math.sin(sectorAngle) * sectorRingRadius;
 
+      if (node.primaryFranchiseId && sectorCount > 1) {
+        this.hasClusterAnchor[i] = 1;
+        this.anchorX[i] = centerX;
+        this.anchorY[i] = centerY;
+      }
+
       // Golden-angle spiral inside each club sector with deterministic hash jitter
       const hash = hashStringDeterministic(node.id);
-      const localRadius = 12 + Math.sqrt(localOrder + 1) * 14.5;
+      const localRadius = 18 + Math.sqrt(localOrder + 1) * 18;
       const localAngle = localOrder * GOLDEN_ANGLE + ((hash % 360) * Math.PI) / 1800;
 
       this.x[i] = centerX + Math.cos(localAngle) * localRadius;
@@ -304,6 +321,7 @@ export class ForceSimulation {
     }
 
     // Pre-index edges with sharedSeasonsCount-weighted Hooke parameters
+    // 1-season transient edges pull softly so distinct club dynasties do not collapse into a hairball
     const indexedEdges: IndexedEdge[] = [];
     for (let i = 0; i < edges.length; i += 1) {
       const e = edges[i];
@@ -316,8 +334,11 @@ export class ForceSimulation {
         continue;
       }
       const shared = Math.max(1, e.sharedSeasonsCount);
-      const weightBoost = 1 + 0.32 * Math.log2(1 + shared);
-      const restLength = Math.max(26, baseLinkDistance / (1 + 0.16 * Math.min(shared - 1, 7)));
+      const weightBoost = shared === 1 ? 0.45 : 1 + 0.34 * Math.log2(1 + shared);
+      const restLength =
+        shared === 1
+          ? Math.max(92, baseLinkDistance * 1.12)
+          : Math.max(38, baseLinkDistance / (1 + 0.16 * Math.min(shared - 1, 7)));
       const stiffness = Math.min(0.85, baseLinkStrength * weightBoost);
       indexedEdges.push({
         sourceIdx: sIdx,
@@ -392,9 +413,9 @@ export class ForceSimulation {
     this.y[index] = wy;
     this.vx[index] = 0;
     this.vy[index] = 0;
-    this.alphaTarget = 0.18;
-    if (this.alpha < 0.22) {
-      this.alpha = 0.22;
+    this.alphaTarget = 0.08;
+    if (this.alpha < 0.1) {
+      this.alpha = 0.1;
     }
   }
 
@@ -689,13 +710,22 @@ export class ForceSimulation {
   }
 
   private applyCenterGravity(alpha: number): void {
-    const k = this.centerStrength * alpha;
+    const centerK = this.centerStrength * alpha;
+    const clusterK = this.clusterStrength * alpha;
     for (let i = 0; i < this.nodeCount; i += 1) {
       if (this.pinned[i] === 1) {
         continue;
       }
-      this.vx[i] = (this.vx[i] ?? 0) - (this.x[i] ?? 0) * k;
-      this.vy[i] = (this.vy[i] ?? 0) - (this.y[i] ?? 0) * k;
+      const px = this.x[i] ?? 0;
+      const py = this.y[i] ?? 0;
+      let dvx = -px * centerK;
+      let dvy = -py * centerK;
+      if (this.hasClusterAnchor[i] === 1) {
+        dvx += ((this.anchorX[i] ?? 0) - px) * clusterK;
+        dvy += ((this.anchorY[i] ?? 0) - py) * clusterK;
+      }
+      this.vx[i] = (this.vx[i] ?? 0) + dvx;
+      this.vy[i] = (this.vy[i] ?? 0) + dvy;
     }
   }
 

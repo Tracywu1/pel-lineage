@@ -555,9 +555,7 @@ function drawPlacedLabels(
     const rh = Math.round(height);
 
     if (meta.isSelected) {
-      ctx.fillStyle = meta.isTopBid
-        ? PEL_TOKENS.color.accentMarquee
-        : PEL_TOKENS.color.accentPrimary;
+      ctx.fillStyle = meta.isTopBid ? PEL_TOKENS.color.accentMarquee : PEL_TOKENS.color.inkPrimary;
       ctx.fillRect(rx, ry, rw, rh);
       ctx.strokeStyle = PEL_TOKENS.color.surfaceElevated;
       ctx.strokeRect(rx - 0.5, ry - 0.5, rw + 1, rh + 1);
@@ -565,9 +563,9 @@ function drawPlacedLabels(
     } else if (meta.isSecondaryCareer) {
       ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
       ctx.fillRect(rx, ry, rw, rh);
-      ctx.strokeStyle = meta.isTopBid ? "rgba(255, 69, 26, 0.55)" : PEL_TOKENS.color.borderDefault;
+      ctx.strokeStyle = meta.isTopBid ? "rgba(255, 69, 26, 0.45)" : PEL_TOKENS.color.borderDefault;
       ctx.strokeRect(rx, ry, rw, rh);
-      ctx.fillStyle = PEL_TOKENS.color.inkSecondary;
+      ctx.fillStyle = PEL_TOKENS.color.inkMuted;
     } else if (meta.isActive && meta.isTopBid) {
       ctx.fillStyle = PEL_TOKENS.color.accentMarquee;
       ctx.fillRect(rx, ry, rw, rh);
@@ -813,10 +811,10 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
         edge.toFranchiseId !== highlight.focusedFranchiseId;
       const color = isSecondaryCareerEdge
         ? edge.transfer.isTopBid
-          ? "rgba(255, 69, 26, 0.42)"
+          ? "rgba(255, 69, 26, 0.30)"
           : isHovered
-            ? PEL_TOKENS.color.inkSecondary
-            : PEL_TOKENS.color.inkMuted
+            ? PEL_TOKENS.color.inkMuted
+            : PEL_TOKENS.color.inkSubtle
         : edge.transfer.isTopBid
           ? PEL_TOKENS.color.accentMarquee
           : isClubOutgoingOnly
@@ -825,8 +823,8 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
       const lineDash = isClubOutgoingOnly ? [6 * invZoom, 4 * invZoom] : undefined;
       const baseWidth = isSecondaryCareerEdge
         ? isHovered
-          ? 2.2
-          : 1.6
+          ? 2.1
+          : 1.45
         : isHovered
           ? PEL_TOKENS.geometry.edgeWidthActive + 0.55
           : edge.transfer.isTopBid
@@ -851,7 +849,7 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
     if (selectedActiveEdge) {
       const selectedColor = selectedActiveEdge.transfer.isTopBid
         ? PEL_TOKENS.color.accentMarquee
-        : PEL_TOKENS.color.accentPrimary;
+        : PEL_TOKENS.color.inkPrimary;
       const selectedWidth = (PEL_TOKENS.geometry.edgeWidthActive + 1.45) * invZoom;
       strokeBezierEdge(
         ctx,
@@ -1182,14 +1180,14 @@ export class TimelineCanvasRenderer {
     return this.camera.getState();
   }
 
-  public focusBounds(bounds: WorldBounds, animated = true): CameraState {
+  public focusBounds(bounds: WorldBounds, animated = true, rightInset = 372): CameraState {
     const target = this.camera.computeFitBoundsState(
       bounds,
       this.viewportWidth,
       this.viewportHeight,
       {
         left: LANE_HEADER_WIDTH + 48,
-        right: 96,
+        right: Math.max(96, Math.min(rightInset, Math.floor(this.viewportWidth * 0.34))),
         top: RULER_HEIGHT + 64,
         bottom: 96,
       },
@@ -1213,7 +1211,43 @@ export class TimelineCanvasRenderer {
       return false;
     }
     const bounds = this.computeEdgesBounds(playerEdges);
-    this.focusBounds(bounds, animated);
+    this.focusBounds(bounds, animated, 372);
+    return true;
+  }
+
+  /**
+   * Smoothly pans the camera to center a specific transfer curve if it is outside the safe open canvas.
+   */
+  public focusTransfer(transferId: number, animated = true): boolean {
+    if (!this.layout) {
+      return false;
+    }
+    const edge = this.layout.edges.find((e) => e.transfer.id === transferId);
+    if (!edge) {
+      return false;
+    }
+    const mid = evaluateCubicBezier(edge.curve, 0.5);
+    const cam = this.camera.getState();
+    const sx = mid.x * cam.zoom + cam.x;
+    const sy = mid.y * cam.zoom + cam.y;
+    const safeLeft = LANE_HEADER_WIDTH + 48;
+    const safeRight = Math.max(safeLeft + 180, this.viewportWidth - 372);
+    const safeTop = RULER_HEIGHT + 64;
+    const safeBottom = Math.max(safeTop + 120, this.viewportHeight - 96);
+
+    if (sx >= safeLeft && sx <= safeRight && sy >= safeTop && sy <= safeBottom) {
+      return true;
+    }
+
+    const targetCenterX = (safeLeft + safeRight) * 0.5;
+    const targetCenterY = (safeTop + safeBottom) * 0.5;
+    this.panToCameraState(
+      {
+        x: targetCenterX - mid.x * cam.zoom,
+        y: targetCenterY - mid.y * cam.zoom,
+      },
+      animated,
+    );
     return true;
   }
 

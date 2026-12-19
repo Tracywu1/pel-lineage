@@ -1,22 +1,24 @@
 "use client";
 
 import type { ClubFilterMode } from "@pel/graph-engine";
-import type { GraphFranchise, GraphSeason } from "@pel/shared";
+import type { FranchiseSummary, GraphSeason } from "@pel/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClubName } from "@/components/club-name";
 import { TeamCrest } from "@/components/team-crest";
 
 interface TimelineFilterPopoversProps {
   seasons: readonly GraphSeason[];
-  franchises: readonly GraphFranchise[];
+  franchises: readonly FranchiseSummary[];
   selectedSeasonCodes: readonly string[];
   selectedFranchiseIds: readonly string[];
-  clubFilterMode: ClubFilterMode;
+  clubFilterMode?: ClubFilterMode;
+  showBetweenModeToggle?: boolean;
+  showRulerHint?: boolean;
   hasExtraFilters?: boolean;
   onToggleSeason: (seasonCode: string) => void;
   onClearSeasons: () => void;
   onToggleFranchise: (franchiseId: string) => void;
-  onSetClubFilterMode: (mode: ClubFilterMode) => void;
+  onSetClubFilterMode?: (mode: ClubFilterMode) => void;
   onClearFranchises: () => void;
   onResetAll: () => void;
 }
@@ -32,7 +34,9 @@ export function TimelineFilterPopovers({
   franchises,
   selectedSeasonCodes,
   selectedFranchiseIds,
-  clubFilterMode,
+  clubFilterMode = "involving",
+  showBetweenModeToggle = true,
+  showRulerHint = true,
   hasExtraFilters = false,
   onToggleSeason,
   onClearSeasons,
@@ -209,9 +213,11 @@ export function TimelineFilterPopovers({
             })}
           </div>
 
-          <p className="mt-2 font-mono text-[10px] text-ink-muted">
-            提示：也可直接点击画布顶部时间标尺的赛季名快速单选聚焦
-          </p>
+          {showRulerHint && (
+            <p className="mt-2 font-mono text-[10px] text-ink-muted">
+              提示：也可直接点击画布顶部时间标尺的赛季名快速单选聚焦
+            </p>
+          )}
         </div>
       )}
 
@@ -279,31 +285,33 @@ export function TimelineFilterPopovers({
           </div>
 
           {/* Scope Mode Toggle (Default: 涉及所选; Optional: 仅看所选俱乐部之间) */}
-          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border-subtle pt-2">
-            <label
-              className={`flex items-center gap-1.5 text-[11px] font-medium ${
-                canToggleBetweenMode
-                  ? "cursor-pointer text-ink"
-                  : "cursor-not-allowed text-ink-muted"
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={clubFilterMode === "between" && canToggleBetweenMode}
-                disabled={!canToggleBetweenMode}
-                onChange={(e) => onSetClubFilterMode(e.target.checked ? "between" : "involving")}
-                className="h-3.5 w-3.5 accent-ink"
-              />
-              <span>仅看所选俱乐部之间互转</span>
-            </label>
-            <span className="font-mono text-[10px] text-ink-muted">
-              {canToggleBetweenMode
-                ? clubFilterMode === "between"
-                  ? "严格互转"
-                  : "默认：涉及所选"
-                : "选 ≥2 队可切换"}
-            </span>
-          </div>
+          {showBetweenModeToggle && onSetClubFilterMode && (
+            <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border-subtle pt-2">
+              <label
+                className={`flex items-center gap-1.5 text-[11px] font-medium ${
+                  canToggleBetweenMode
+                    ? "cursor-pointer text-ink"
+                    : "cursor-not-allowed text-ink-muted"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={clubFilterMode === "between" && canToggleBetweenMode}
+                  disabled={!canToggleBetweenMode}
+                  onChange={(e) => onSetClubFilterMode(e.target.checked ? "between" : "involving")}
+                  className="h-3.5 w-3.5 accent-ink"
+                />
+                <span>仅看所选俱乐部之间互转</span>
+              </label>
+              <span className="font-mono text-[10px] text-ink-muted">
+                {canToggleBetweenMode
+                  ? clubFilterMode === "between"
+                    ? "严格互转"
+                    : "默认：涉及所选"
+                  : "选 ≥2 队可切换"}
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

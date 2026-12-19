@@ -24,6 +24,10 @@ export interface CanvasStoreState {
   teammateFocusedPlayerId: string | null;
   teammateFocusedFranchiseId: string | null;
   teammateSelectedEdgeId: string | null;
+  teammateMinSharedSeasons: 1 | 2 | 3;
+  teammateSelectedSeasonCodes: string[];
+  teammateSelectedFranchiseIds: string[];
+  teammateEgoMode: boolean;
   pathSourcePlayerId: string | null;
   pathTargetPlayerId: string | null;
 
@@ -53,6 +57,13 @@ export interface CanvasStoreState {
   focusTeammatePlayer: (playerId: string) => void;
   focusTeammateFranchise: (franchiseId: string) => void;
   selectTeammateEdge: (edgeId: string) => void;
+  setTeammateMinSharedSeasons: (minSeasons: 1 | 2 | 3) => void;
+  toggleTeammateSeason: (seasonCode: string) => void;
+  clearTeammateSeasons: () => void;
+  toggleTeammateFranchise: (franchiseId: string) => void;
+  clearTeammateFranchises: () => void;
+  setTeammateEgoMode: (enabled: boolean) => void;
+  resetTeammateFilters: () => void;
   setPathSourcePlayer: (playerId: string | null) => void;
   setPathTargetPlayer: (playerId: string | null) => void;
   swapPathPlayers: () => void;
@@ -80,6 +91,10 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
   teammateFocusedPlayerId: null,
   teammateFocusedFranchiseId: null,
   teammateSelectedEdgeId: null,
+  teammateMinSharedSeasons: 2,
+  teammateSelectedSeasonCodes: [],
+  teammateSelectedFranchiseIds: [],
+  teammateEgoMode: false,
   pathSourcePlayerId: null,
   pathTargetPlayerId: null,
 
@@ -239,12 +254,14 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
           teammateFocusedPlayerId: null,
           teammateFocusedFranchiseId: null,
           teammateSelectedEdgeId: null,
+          teammateEgoMode: false,
         };
       }
       return {
         teammateFocusedPlayerId: null,
         teammateFocusedFranchiseId: franchiseId,
         teammateSelectedEdgeId: null,
+        teammateEgoMode: false,
       };
     }),
 
@@ -253,6 +270,43 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
       teammateSelectedEdgeId: edgeId,
       teammateFocusedPlayerId: null,
       teammateFocusedFranchiseId: null,
+      teammateEgoMode: false,
+    }),
+
+  setTeammateMinSharedSeasons: (teammateMinSharedSeasons) => set({ teammateMinSharedSeasons }),
+
+  toggleTeammateSeason: (seasonCode) =>
+    set((state) => {
+      const exists = state.teammateSelectedSeasonCodes.includes(seasonCode);
+      return {
+        teammateSelectedSeasonCodes: exists
+          ? state.teammateSelectedSeasonCodes.filter((c) => c !== seasonCode)
+          : [...state.teammateSelectedSeasonCodes, seasonCode],
+      };
+    }),
+
+  clearTeammateSeasons: () => set({ teammateSelectedSeasonCodes: [] }),
+
+  toggleTeammateFranchise: (franchiseId) =>
+    set((state) => {
+      const exists = state.teammateSelectedFranchiseIds.includes(franchiseId);
+      return {
+        teammateSelectedFranchiseIds: exists
+          ? state.teammateSelectedFranchiseIds.filter((id) => id !== franchiseId)
+          : [...state.teammateSelectedFranchiseIds, franchiseId],
+      };
+    }),
+
+  clearTeammateFranchises: () => set({ teammateSelectedFranchiseIds: [] }),
+
+  setTeammateEgoMode: (teammateEgoMode) => set({ teammateEgoMode }),
+
+  resetTeammateFilters: () =>
+    set({
+      teammateMinSharedSeasons: 2,
+      teammateSelectedSeasonCodes: [],
+      teammateSelectedFranchiseIds: [],
+      teammateEgoMode: false,
     }),
 
   setPathSourcePlayer: (pathSourcePlayerId) => set({ pathSourcePlayerId }),
@@ -276,5 +330,6 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
       teammateFocusedPlayerId: null,
       teammateFocusedFranchiseId: null,
       teammateSelectedEdgeId: null,
+      teammateEgoMode: false,
     }),
 }));

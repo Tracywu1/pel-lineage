@@ -114,9 +114,11 @@ export {
 } from "./renderer.js";
 export {
   buildTeammateAdjacency,
+  filterTeammateGraph,
   findShortestTeammatePath,
   type TeammateAdjacencyGraph,
   type TeammateAdjacencyNeighbor,
+  type TeammateFilterOptions,
   type TeammateGraphInput,
   type TeammateShortestPathResult,
 } from "./teammate-graph.js";

@@ -398,7 +398,7 @@ export function FocusDetailCard({
                         const isPreviewCurrent = !selectedTransfer && activeTransfer?.id === tr.id;
                         const selectedBg = tr.isTopBid
                           ? PEL_TOKENS.color.accentMarquee
-                          : PEL_TOKENS.color.accentPrimary;
+                          : PEL_TOKENS.color.inkPrimary;
                         return (
                           <button
                             key={tr.id}

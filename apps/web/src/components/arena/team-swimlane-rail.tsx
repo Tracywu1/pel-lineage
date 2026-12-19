@@ -88,7 +88,7 @@ export function TeamSwimlaneRail({
           const isPrimaryFocus = focusedFranchiseId === lane.franchiseId;
           const endpointAccentColor = selectedTransferEndpoints?.isTopBid
             ? PEL_TOKENS.color.accentMarquee
-            : PEL_TOKENS.color.accentPrimary;
+            : PEL_TOKENS.color.inkPrimary;
 
           return (
             <div
