@@ -17,6 +17,7 @@ export {
   adaptiveBezierSamples,
   type BezierDistanceResult,
   buildSpreadTransferCurve,
+  type ClubFocusDirection,
   type CubicBezierCurve,
   computeCubicBezierBounds,
   distanceSquaredToCubicBezier,
@@ -44,6 +45,7 @@ export {
 } from "./camera.js";
 export {
   computeTeammateNodeRadius,
+  FEATURED_CENTER_PLAYER_ID,
   ForceSimulation,
   type ForceSimulationEdgeInput,
   type ForceSimulationNodeInput,
@@ -51,6 +53,7 @@ export {
 } from "./force-layout.js";
 export {
   buildTimelineLayout,
+  type ClubFilterMode,
   computeLaneCenterY,
   hitTestLayoutEdge,
   LANE_GAP,
@@ -58,6 +61,7 @@ export {
   LANE_HEIGHT,
   LANE_PITCH,
   type LayoutFilterOptions,
+  type LayoutViewportSize,
   RULER_HEIGHT,
   SEASON_COLUMN_WIDTH,
   TIMELINE_END_PADDING_X,
@@ -111,9 +115,11 @@ export {
 } from "./renderer.js";
 export {
   buildTeammateAdjacency,
+  filterTeammateGraph,
   findShortestTeammatePath,
   type TeammateAdjacencyGraph,
   type TeammateAdjacencyNeighbor,
+  type TeammateFilterOptions,
   type TeammateGraphInput,
   type TeammateShortestPathResult,
 } from "./teammate-graph.js";

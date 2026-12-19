@@ -46,11 +46,19 @@ export interface HitTestableEdge {
   bounds: Rect2D;
 }
 
+export type ClubFocusDirection = "all" | "in" | "out";
+
 export interface HitTestFocusContext {
   focusedPlayerId?: string | null;
   focusedFranchiseId?: string | null;
+  clubFocusDirection?: ClubFocusDirection;
   selectedTransferId?: number | null;
   hoveredTransferId?: number | null;
+  /**
+   * When true and a player or club is focused, ignores non-focused background edges
+   * so moving the mouse never flashes unrelated trajectories or steals clicks.
+   */
+  lockToFocus?: boolean;
 }
 
 export interface EdgeHitTestOptions {
@@ -185,17 +193,18 @@ export function buildSpreadTransferCurve(input: SpreadTransferCurveInput): Cubic
   const usableWidth = Math.max(48, seasonColumnWidth - margin * 2);
 
   // Base date center blended with deterministic track slot separation inside the season column
+  const colScale = Math.min(2.4, Math.max(1, seasonColumnWidth / 176));
   const dateCenterX = seasonColumnStartX + margin + dateFraction * usableWidth;
-  const slotShiftX = normalizedSlot * Math.min(usableWidth * 0.34, 6.5 * maxHalfSlots);
+  const slotShiftX = normalizedSlot * Math.min(usableWidth * 0.36, 6.5 * colScale * maxHalfSlots);
   const centerX = Math.max(
     seasonColumnStartX + margin + 18,
     Math.min(seasonColumnStartX + seasonColumnWidth - margin - 18, dateCenterX + slotShiftX),
   );
 
-  // Span widens smoothly with vertical lane distance and slot rank so long jumps read cleanly
+  // Span widens smoothly with vertical lane distance, slot rank, and widened season columns
   const spanFactor = Math.min(1, laneSpan / 12);
   const absSlotRank = Math.abs(signedStep);
-  const baseSpan = 36 + spanFactor * 26 + Math.min(24, absSlotRank * 5);
+  const baseSpan = (36 + spanFactor * 26 + Math.min(24, absSlotRank * 5)) * colScale;
   const halfSpan = Math.min(usableWidth * 0.44, baseSpan * 0.5);
 
   const x0 = Math.max(seasonColumnStartX + 10, centerX - halfSpan);
@@ -204,8 +213,13 @@ export function buildSpreadTransferCurve(input: SpreadTransferCurveInput): Cubic
   // Smooth S-curve / ribbon bow: horizontal control arm grows with both lane span and slot index
   const directionSign = toY >= fromY ? 1 : -1;
   const bowOffset =
-    (16 + spanFactor * 28 + Math.min(34, absSlotRank * 6.5)) * (signedStep >= 0 ? 1 : -1);
-  const ctrlDx = Math.max(22, (x1 - x0) * 0.58 + Math.min(26, absSlotRank * 4));
+    (16 + spanFactor * 28 + Math.min(34, absSlotRank * 6.5)) *
+    colScale *
+    (signedStep >= 0 ? 1 : -1);
+  const ctrlDx = Math.max(
+    22,
+    (x1 - x0) * 0.58 + Math.min(26 * colScale, absSlotRank * 4 * colScale),
+  );
   const asymmetricBow = bowOffset * 0.32;
 
   // Subtle vertical tangent easing near departure/arrival prevents harsh vertical kinks
@@ -314,6 +328,32 @@ function isQuadtreeSource<TEdge extends HitTestableEdge>(
   return !Array.isArray(source);
 }
 
+function isEdgeEligibleForFocusLock<TEdge extends HitTestableEdge>(
+  edge: TEdge,
+  focus: HitTestFocusContext | undefined,
+): boolean {
+  if (!focus?.lockToFocus) {
+    return true;
+  }
+  if (focus.focusedPlayerId) {
+    return edge.transfer.playerId === focus.focusedPlayerId;
+  }
+  if (focus.focusedFranchiseId) {
+    const dir = focus.clubFocusDirection ?? "all";
+    if (dir === "in") {
+      return edge.toFranchiseId === focus.focusedFranchiseId;
+    }
+    if (dir === "out") {
+      return edge.fromFranchiseId === focus.focusedFranchiseId;
+    }
+    return (
+      edge.fromFranchiseId === focus.focusedFranchiseId ||
+      edge.toFranchiseId === focus.focusedFranchiseId
+    );
+  }
+  return true;
+}
+
 /**
  * Pixel-accurate cubic Bezier curve & endpoint node hit-testing.
  * Stage 1: Coarse candidate retrieval via Quadtree + expanded AABB (when Quadtree is provided).
@@ -360,6 +400,9 @@ export function hitTestEdge<TEdge extends HitTestableEdge>(
   for (let i = 0; i < candidates.length; i += 1) {
     const edge = candidates[i];
     if (!edge) {
+      continue;
+    }
+    if (!isEdgeEligibleForFocusLock(edge, focus)) {
       continue;
     }
 

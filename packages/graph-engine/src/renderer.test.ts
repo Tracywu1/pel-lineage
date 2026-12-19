@@ -1,6 +1,7 @@
 import type { TransferGraphResponse } from "@pel/shared";
 import { describe, expect, it } from "vitest";
 import { computePortraitCoverCrop, derivePlayerMonogram } from "./avatar-cache.js";
+import { evaluateCubicBezier, hitTestEdge } from "./bezier.js";
 import { Camera2D } from "./camera.js";
 import { buildTimelineLayout } from "./layout.js";
 import {
@@ -279,7 +280,7 @@ describe("LOD resolution, fee formatting, viewport culling & label placement", (
     );
     expect(clubFocusLabels).toHaveLength(0);
 
-    // When focusing a player (Suk), suppress unrelated marquee labels (诚c) and show only Suk's trajectory
+    // When focusing a player (Suk), suppress unrelated marquee labels (诚c) and format as season + fee
     const playerFocusLabels = buildAndResolveEdgeLabels(
       visible,
       framingCam.getState(),
@@ -295,6 +296,227 @@ describe("LOD resolution, fee formatting, viewport culling & label placement", (
       720,
     );
     expect(playerFocusLabels).toHaveLength(1);
-    expect(playerFocusLabels[0]?.meta.text).toBe("Suk ¥500万 媒报");
+    expect(playerFocusLabels[0]?.meta.text).toBe("2022 春 · ¥500万 媒报");
+  });
+
+  it("filters seasons, clubs (involving vs between), collapsed lanes, and enforces focus-locked hit-testing", () => {
+    const graph = createSampleGraph();
+
+    // 1. Season multi-select filter
+    const springOnly = buildTimelineLayout(graph, { seasonCodes: ["2022-Spring"] });
+    expect(springOnly.seasons.map((s) => s.code)).toEqual(["2022-Spring"]);
+    expect(springOnly.edges).toHaveLength(2);
+
+    const summerOnly = buildTimelineLayout(graph, { seasonCodes: ["2022-Summer"] });
+    expect(summerOnly.seasons.map((s) => s.code)).toEqual(["2022-Summer"]);
+    expect(summerOnly.edges).toHaveLength(0);
+
+    // 2. Club multi-select filter: default "involving" retains counterparty lanes
+    const involvingNv = buildTimelineLayout(graph, {
+      franchiseIds: ["f-a"],
+      clubFilterMode: "involving",
+    });
+    expect(involvingNv.edges.map((e) => e.transfer.id)).toEqual([1]);
+    expect(involvingNv.lanes.map((l) => l.franchiseId).sort()).toEqual(["f-a", "f-c"]);
+
+    // 3. Club multi-select filter: "between" strictly retains edges inside selected club set
+    const betweenNvLgd = buildTimelineLayout(graph, {
+      franchiseIds: ["f-a", "f-b"],
+      clubFilterMode: "between",
+    });
+    expect(betweenNvLgd.lanes.map((l) => l.franchiseId).sort()).toEqual(["f-a", "f-b"]);
+    expect(betweenNvLgd.edges).toHaveLength(0);
+
+    const betweenNvTt = buildTimelineLayout(graph, {
+      franchiseIds: ["f-a", "f-c"],
+      clubFilterMode: "between",
+    });
+    expect(betweenNvTt.edges.map((e) => e.transfer.id)).toEqual([1]);
+
+    // 4. Collapsed lanes override (e.g. player focus "收拢关联泳道")
+    const collapsedToSuk = buildTimelineLayout(graph, { visibleFranchiseIds: ["f-b", "f-d"] });
+    expect(collapsedToSuk.lanes.map((l) => l.franchiseId).sort()).toEqual(["f-b", "f-d"]);
+    expect(collapsedToSuk.edges.map((e) => e.transfer.id)).toEqual([2]);
+
+    // 5. Focus-locked hit-testing ignores non-focused players and respects club direction filter
+    const fullLayout = buildTimelineLayout(graph, { optimizeLaneOrder: false });
+    const chengEdge = fullLayout.edges.find((e) => e.transfer.id === 1);
+    const sukEdge = fullLayout.edges.find((e) => e.transfer.id === 2);
+    expect(chengEdge).toBeDefined();
+    expect(sukEdge).toBeDefined();
+    if (!chengEdge || !sukEdge) {
+      return;
+    }
+
+    const sukMid = evaluateCubicBezier(sukEdge.curve, 0.5);
+
+    // While focused on Suk, hovering directly on ChengC's start anchor (on lane f-a) returns null under lockToFocus
+    const lockedMiss = hitTestEdge(
+      fullLayout.edgeQuadtree,
+      chengEdge.curve.x0,
+      chengEdge.curve.y0,
+      {
+        zoom: 1,
+        tolerancePx: 6,
+        focus: { focusedPlayerId: "p-suk", lockToFocus: true },
+      },
+    );
+    expect(lockedMiss).toBeNull();
+
+    // Hovering over Suk's own curve still hits normally
+    const lockedHit = hitTestEdge(fullLayout.edgeQuadtree, sukMid.x, sukMid.y, {
+      zoom: 1,
+      tolerancePx: 10,
+      focus: { focusedPlayerId: "p-suk", lockToFocus: true },
+    });
+    expect(lockedHit?.edge.transfer.id).toBe(2);
+
+    // While focused on club f-d (WBG) with direction "out", incoming transfer #2 (f-b -> f-d) is ignored
+    const clubOutMiss = hitTestEdge(fullLayout.edgeQuadtree, sukMid.x, sukMid.y, {
+      zoom: 1,
+      tolerancePx: 10,
+      focus: { focusedFranchiseId: "f-d", clubFocusDirection: "out", lockToFocus: true },
+    });
+    expect(clubOutMiss).toBeNull();
+
+    // With direction "in", transfer #2 hits cleanly
+    const clubInHit = hitTestEdge(fullLayout.edgeQuadtree, sukMid.x, sukMid.y, {
+      zoom: 1,
+      tolerancePx: 10,
+      focus: { focusedFranchiseId: "f-d", clubFocusDirection: "in", lockToFocus: true },
+    });
+    expect(clubInHit?.edge.transfer.id).toBe(2);
+  });
+
+  it("excludes single-ended stubs, hides 0-transfer lanes, and adapts spacing to viewport", () => {
+    const graph = createSampleGraph();
+    // Add an extra club with only single-ended debut + release transfers (0 cross-club transfers)
+    graph.franchises.push({
+      id: "f-empty",
+      canonicalCode: "EMPTY",
+      canonicalNameZh: "空队",
+      canonicalNameEn: "Empty Club",
+      logoUrl: "/logos/empty.png",
+      brandColor: "#64748B",
+      homeCity: null,
+      isActive: false,
+      liquipediaPage: "Empty_Club",
+      foundedDate: null,
+    });
+    graph.transfers.push(
+      {
+        id: 10,
+        playerId: "p-chengc",
+        fromFranchiseId: null,
+        toFranchiseId: "f-empty",
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2022-03-01",
+        rawDateText: "2022-03-01",
+        datePrecision: "day",
+        seasonCode: "2022-Spring",
+        windowType: "spring",
+        transferType: "debut_join",
+        roleFrom: null,
+        roleTo: "player",
+        feeCny: null,
+        feeSource: "undisclosed",
+        feeSourceNote: null,
+        isTopBid: false,
+        sourceUrl: null,
+        notes: null,
+      },
+      {
+        id: 11,
+        playerId: "p-chengc",
+        fromFranchiseId: "f-empty",
+        toFranchiseId: null,
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2022-04-01",
+        rawDateText: "2022-04-01",
+        datePrecision: "day",
+        seasonCode: "2022-Spring",
+        windowType: "spring",
+        transferType: "release",
+        roleFrom: "player",
+        roleTo: null,
+        feeCny: null,
+        feeSource: "undisclosed",
+        feeSourceNote: null,
+        isTopBid: false,
+        sourceUrl: null,
+        notes: null,
+      },
+    );
+
+    const layout = buildTimelineLayout(graph, {
+      viewport: { width: 1440, height: 860 },
+    });
+
+    // Only the 2 cross-club edges remain; single-ended stubs & empty club lane are hidden
+    expect(layout.edges.map((e) => e.transfer.id)).toEqual([1, 2]);
+    expect(layout.lanes.some((l) => l.franchiseId === "f-empty")).toBe(false);
+
+    // Viewport-adaptive spacing widens columns & pitches beyond base 176px / 56px for compact subsets
+    const singleSeasonLayout = buildTimelineLayout(graph, {
+      seasonCodes: ["2022-Spring"],
+      viewport: { width: 1440, height: 860 },
+    });
+    expect(singleSeasonLayout.seasonColumnWidth).toBeGreaterThan(176);
+    expect(singleSeasonLayout.lanePitch).toBeGreaterThan(56);
+  });
+
+  it("distinguishes the explicitly selected transfer from sibling transfers of the same player", () => {
+    const graph = createSampleGraph();
+    // Give ChengC a second cross-club transfer in 2022-Summer so he has 2 career arcs
+    graph.transfers.push({
+      id: 3,
+      playerId: "p-chengc",
+      fromFranchiseId: "f-c",
+      toFranchiseId: "f-d",
+      fromExternalTeam: null,
+      toExternalTeam: null,
+      transferDate: "2022-06-15",
+      rawDateText: "2022-06-15",
+      datePrecision: "day",
+      seasonCode: "2022-Summer",
+      windowType: "summer",
+      transferType: "permanent",
+      roleFrom: "player",
+      roleTo: "player",
+      feeCny: null,
+      feeSource: "undisclosed",
+      feeSourceNote: null,
+      isTopBid: false,
+      sourceUrl: null,
+      notes: null,
+    });
+
+    const layout = buildTimelineLayout(graph, { optimizeLaneOrder: false });
+    const labels = buildAndResolveEdgeLabels(
+      layout.edges,
+      { x: 200, y: 0, zoom: 1.0 },
+      1,
+      {
+        focusedPlayerId: "p-chengc",
+        focusedFranchiseId: null,
+        selectedTransferId: 3,
+        hoveredTransferId: null,
+      },
+      null,
+      1280,
+      720,
+    );
+
+    const selectedLabel = labels.find((l) => l.meta.edge.transfer.id === 3);
+    const siblingLabel = labels.find((l) => l.meta.edge.transfer.id === 1);
+    expect(selectedLabel?.meta.isSelected).toBe(true);
+    expect(selectedLabel?.meta.isSecondaryCareer).toBe(false);
+    expect(selectedLabel?.meta.text).toBe("▸ 2022 夏");
+
+    expect(siblingLabel?.meta.isSelected).toBe(false);
+    expect(siblingLabel?.meta.isSecondaryCareer).toBe(true);
+    expect(siblingLabel?.meta.text).toBe("2022 春 · ¥1,178万");
   });
 });

@@ -572,9 +572,12 @@ export async function searchPelEntities(
   );
   const topBidPlayerSet = new Set(topBidPlayerRows.map((r) => r.playerId));
 
-  // When query is empty, return curated marquee players & active PEL clubs for instant Cmd+K suggestions
+  // When query is empty, return curated recommendations (QingZhi #1 + marquee players, Tianba #1 + active PEL clubs)
   if (query.length === 0) {
-    const featuredPlayerIds: string[] = [];
+    const PINNED_FEATURED_PLAYER_ID = "p_qzz_754a3056";
+    const PINNED_FEATURED_FRANCHISE_ID = "tianba";
+
+    const featuredPlayerIds: string[] = [PINNED_FEATURED_PLAYER_ID];
     for (const row of topBidPlayerRows) {
       if (!featuredPlayerIds.includes(row.playerId)) {
         featuredPlayerIds.push(row.playerId);
@@ -607,11 +610,19 @@ export async function searchPelEntities(
           ? (franchiseSummaryMap.get(p.currentFranchiseId) ?? null)
           : null,
         avatarUrl: p.avatarUrl ?? null,
-        hasTopBid: true,
+        hasTopBid: topBidPlayerSet.has(p.id),
       });
     }
 
-    const sortedFranchises = [...allFranchiseRows].sort(compareFranchises);
+    const sortedFranchises = [...allFranchiseRows].sort((a, b) => {
+      if (a.id === PINNED_FEATURED_FRANCHISE_ID && b.id !== PINNED_FEATURED_FRANCHISE_ID) {
+        return -1;
+      }
+      if (b.id === PINNED_FEATURED_FRANCHISE_ID && a.id !== PINNED_FEATURED_FRANCHISE_ID) {
+        return 1;
+      }
+      return compareFranchises(a, b);
+    });
     for (const f of sortedFranchises) {
       if (items.length >= limit) {
         break;

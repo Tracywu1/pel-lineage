@@ -92,9 +92,10 @@ workerScope.addEventListener("message", (event) => {
       stopLoop();
       simStartMs = performance.now();
       simulation = new ForceSimulation(msg.nodes, msg.edges);
-      // Warm-start a small batch so the very first frame already has clean separation
+      // Pre-warm physics to near-convergence before emitting frame 1 so the constellation
+      // appears immediately stable without a chaotic 4-second on-screen explosion.
       const t0 = performance.now();
-      simulation.tick(8);
+      simulation.tick(165);
       const dt = performance.now() - t0;
       if (simulation.isSettled()) {
         emitFrame(dt, true);
