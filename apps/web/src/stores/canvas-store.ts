@@ -25,6 +25,7 @@ export interface CanvasStoreState {
   setActiveView: (view: ArenaViewMode) => void;
   focusPlayer: (playerId: string) => void;
   focusFranchise: (franchiseId: string) => void;
+  setFocusedFranchise: (franchiseId: string) => void;
   selectTransfer: (transferId: number, playerId: string) => void;
   clearFocus: () => void;
   setCamera: (camera: CameraState) => void;
@@ -53,7 +54,7 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
   filterOnlyTopBid: false,
   showStaffTransfers: false,
   optimizeLaneOrder: true,
-  minimapCollapsed: false,
+  minimapCollapsed: true,
   isCommandOpen: false,
 
   teammateFocusedPlayerId: null,
@@ -85,6 +86,13 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
         focusedFranchiseId: franchiseId,
         selectedTransferId: null,
       };
+    }),
+
+  setFocusedFranchise: (franchiseId) =>
+    set({
+      focusedPlayerId: null,
+      focusedFranchiseId: franchiseId,
+      selectedTransferId: null,
     }),
 
   selectTransfer: (transferId, playerId) =>

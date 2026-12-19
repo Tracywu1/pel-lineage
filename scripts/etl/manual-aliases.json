@@ -28,5 +28,173 @@
       { "alias": "Suk", "aliasType": "handle" },
       { "alias": "舒克", "aliasType": "nickname" }
     ]
+  },
+  {
+    "liquipediaSlug": "Brong",
+    "canonicalRedirects": ["北戎"],
+    "aliases": [
+      { "alias": "Brong", "aliasType": "handle" },
+      { "alias": "北戎", "aliasType": "handle" },
+      { "alias": "程源", "aliasType": "real_name_zh" },
+      { "alias": "Cheng Yuan", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Shine",
+    "aliases": [
+      { "alias": "孙兆聪", "aliasType": "real_name_zh" },
+      { "alias": "Sun Zhaocong", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Tiger911",
+    "aliases": [
+      { "alias": "周杰", "aliasType": "real_name_zh" },
+      { "alias": "Zhou Jie", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "L95kk",
+    "aliases": [
+      { "alias": "梁晗伦", "aliasType": "real_name_zh" },
+      { "alias": "Liang Hanlun", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "星翼",
+    "aliases": [
+      { "alias": "李星毅", "aliasType": "real_name_zh" },
+      { "alias": "Li Xingyi", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Seven7",
+    "aliases": [
+      { "alias": "齐志华", "aliasType": "real_name_zh" },
+      { "alias": "Qi Zhihua", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Yogurt",
+    "aliases": [
+      { "alias": "黄松", "aliasType": "real_name_zh" },
+      { "alias": "Huang Song", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Minik",
+    "aliases": [
+      { "alias": "刘乙力", "aliasType": "real_name_zh" },
+      { "alias": "Liu Yili", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "星辰 (Huang Guochang)",
+    "aliases": [
+      { "alias": "黄国倡", "aliasType": "real_name_zh" },
+      { "alias": "Huang Guochang", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "老杨",
+    "canonicalRedirects": ["laoyang", "Laoyang"],
+    "aliases": [
+      { "alias": "老杨", "aliasType": "handle" },
+      { "alias": "laoyang", "aliasType": "handle" }
+    ]
+  },
+  {
+    "liquipediaSlug": "老白",
+    "canonicalRedirects": ["oldwhite", "Oldwhite"],
+    "aliases": [
+      { "alias": "老白", "aliasType": "handle" },
+      { "alias": "oldwhite", "aliasType": "handle" }
+    ]
+  },
+  {
+    "liquipediaSlug": "毒奶",
+    "canonicalRedirects": ["DuNai"],
+    "aliases": [
+      { "alias": "毒奶", "aliasType": "handle" },
+      { "alias": "DuNai", "aliasType": "handle" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Hmx1v5",
+    "canonicalRedirects": ["Hmxlv5"],
+    "aliases": [
+      { "alias": "Hmx1v5", "aliasType": "handle" },
+      { "alias": "Hmxlv5", "aliasType": "nickname" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Timon",
+    "aliases": [
+      { "alias": "Timon", "aliasType": "handle" },
+      { "alias": "沈文韬", "aliasType": "real_name_zh" },
+      { "alias": "Shen Wentao", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "稀",
+    "canonicalRedirects": ["rare"],
+    "aliases": [
+      { "alias": "稀", "aliasType": "handle" },
+      { "alias": "rare", "aliasType": "handle" }
+    ]
+  },
+  {
+    "liquipediaSlug": "土星环",
+    "canonicalRedirects": ["小土"],
+    "aliases": [
+      { "alias": "土星环", "aliasType": "handle" },
+      { "alias": "小土", "aliasType": "handle" },
+      { "alias": "杨泽环", "aliasType": "real_name_zh" },
+      { "alias": "Yang Zehuan", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "AB",
+    "canonicalRedirects": ["阿b"],
+    "aliases": [
+      { "alias": "AB", "aliasType": "handle" },
+      { "alias": "阿b", "aliasType": "handle" },
+      { "alias": "伊鹏宇", "aliasType": "real_name_zh" },
+      { "alias": "Yi Pengyu", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Fr1day",
+    "canonicalRedirects": ["Friday"],
+    "aliases": [
+      { "alias": "Fr1day", "aliasType": "handle" },
+      { "alias": "Friday", "aliasType": "handle" },
+      { "alias": "于梦桢", "aliasType": "real_name_zh" },
+      { "alias": "Yu Mengzhen", "aliasType": "real_name_pinyin" }
+    ]
+  },
+  {
+    "liquipediaSlug": "Stoicizz",
+    "canonicalRedirects": ["郎朗"],
+    "aliases": [
+      { "alias": "朗朗", "aliasType": "handle" },
+      { "alias": "郎朗", "aliasType": "nickname" }
+    ]
+  },
+  {
+    "liquipediaSlug": "晚吟",
+    "canonicalRedirects": ["晩吟"],
+    "aliases": [
+      { "alias": "晚吟", "aliasType": "handle" },
+      { "alias": "晩吟", "aliasType": "nickname" }
+    ]
+  },
+  {
+    "liquipediaSlug": "瑞rr",
+    "aliases": [
+      { "alias": "瑞rr", "aliasType": "handle" },
+      { "alias": "陈瑞喆", "aliasType": "real_name_zh" },
+      { "alias": "Chen Ruizhe", "aliasType": "real_name_pinyin" }
+    ]
   }
 ]

@@ -1,41 +1,52 @@
 import { getTeamProfileById } from "@pel/db";
-import { formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
+import { classifyNonCoreClub, formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
+import { ClubName } from "@/components/club-name";
+import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
-import { formatFeeCny, formatRoleLabel, formatStatusLabel, formatTransferType } from "@/lib/format";
+import {
+  formatFeeCny,
+  formatRoleLabel,
+  formatStatusLabel,
+  formatTransferType,
+  isCommunityReportedFee,
+  shouldShowFeeSourceNote,
+} from "@/lib/format";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 interface TeamProfilePageProps {
   params: Promise<{ id: string }>;
 }
 
+const getCachedTeamProfile = cache(async (id: string) => getTeamProfileById(id));
+
 export async function generateMetadata({ params }: TeamProfilePageProps): Promise<Metadata> {
   const { id } = await params;
-  const profile = await getTeamProfileById(id);
+  const profile = await getCachedTeamProfile(id);
   if (!profile) {
     return { title: "未找到俱乐部档案 · PEL Lineage" };
   }
   return {
     title: `${profile.franchise.canonicalNameZh} (${profile.franchise.canonicalCode}) — PEL 俱乐部档案`,
-    description: `${profile.franchise.canonicalNameZh} 历届赛季身份、主场城市标签、夺冠荣誉、当前大名单与转会记录。`,
+    description: `${profile.franchise.canonicalNameZh} 历届赛季荣誉、在役选手与赛训团队及人员变动档案。`,
   };
 }
 
 export default async function TeamProfilePage({ params }: TeamProfilePageProps) {
   const { id } = await params;
-  const profile = await getTeamProfileById(id);
+  const profile = await getCachedTeamProfile(id);
   if (!profile) {
     notFound();
   }
 
   const { franchise, identities, championships, currentRoster, transfers } = profile;
   const topBidTransfers = transfers.filter((tr) => tr.isTopBid);
-  const distinctCities = [
-    ...new Set(identities.map((i) => i.homeCity).filter((city): city is string => Boolean(city))),
-  ];
+  const activePlayers = currentRoster.filter((m) => m.primaryRole === "player");
+  const activeStaff = currentRoster.filter((m) => m.primaryRole !== "player");
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -69,30 +80,21 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
             <div className="flex items-start gap-4">
               <TeamCrest src={franchise.logoUrl} alt={franchise.canonicalNameZh} size={56} />
               <div className="flex flex-col gap-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-2xl font-black italic tracking-tight text-ink sm:text-3xl">
-                    {franchise.canonicalCode}
-                  </span>
-                  <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
-                    {franchise.canonicalNameZh}
-                  </h1>
-                </div>
+                <h1 className="tracking-tight text-ink">
+                  <ClubName
+                    nameZh={franchise.canonicalNameZh}
+                    code={franchise.canonicalCode}
+                    className="pr-1.5 text-2xl font-black italic text-ink sm:text-3xl"
+                  />
+                </h1>
                 <p className="text-sm text-ink-secondary">{franchise.canonicalNameEn}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                  {distinctCities.map((city) => (
-                    <span
-                      key={city}
-                      className="border border-border-subtle bg-surface px-2 py-0.5 text-ink-secondary"
-                    >
-                      主场城市：{city}
-                    </span>
-                  ))}
-                  {franchise.foundedDate && (
+                {franchise.foundedDate && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                     <span className="border border-border-subtle bg-surface px-2 py-0.5 text-ink-muted tabular-nums">
                       建队：{franchise.foundedDate}
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -104,13 +106,18 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-ink-muted uppercase">当前大名单</div>
-                <div className="mt-1 text-xl font-bold text-ink tabular-nums">
-                  {currentRoster.length}
+                <div className="text-[10px] text-ink-muted uppercase">在役选手</div>
+                <div className="mt-1 flex items-baseline gap-1.5 text-xl font-bold text-ink tabular-nums">
+                  <span>{activePlayers.length}</span>
+                  {activeStaff.length > 0 && (
+                    <span className="text-xs font-normal text-ink-muted">
+                      +{activeStaff.length} 赛训
+                    </span>
+                  )}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-ink-muted uppercase">转会记录</div>
+                <div className="text-[10px] text-ink-muted uppercase">人员变动</div>
                 <div className="mt-1 text-xl font-bold text-ink tabular-nums">
                   {transfers.length}
                 </div>
@@ -139,44 +146,99 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
           )}
         </section>
 
-        {/* Current Active Roster */}
+        {/* Current Active Players Roster */}
         <section className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-extrabold tracking-tight text-ink">当前在役大名单</h2>
+            <h2 className="text-lg font-extrabold tracking-tight text-ink">当前在役选手大名单</h2>
             <span className="font-mono text-xs text-ink-muted tabular-nums">
-              {currentRoster.length} MEMBERS
+              {activePlayers.length} ACTIVE PLAYERS
             </span>
           </div>
 
-          {currentRoster.length === 0 ? (
+          {activePlayers.length === 0 ? (
             <div className="border border-border-subtle bg-surface-elevated p-5 text-sm text-ink-muted">
-              暂无记录的当前在役阵容。
+              暂无记录的当前在役选手阵容。
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {currentRoster.map((member) => (
+              {activePlayers.map((member) => (
                 <Link
                   key={member.id}
                   href={`/players/${member.id}`}
-                  className="flex items-center justify-between border border-border-default bg-surface-elevated p-3.5 transition-colors hover:border-border-strong"
+                  className="flex items-center justify-between gap-2.5 border border-border-default bg-surface-elevated p-3.5 transition-colors hover:border-border-strong"
                 >
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-bold text-ink">
-                      {member.currentHandle}
-                    </div>
-                    <div className="truncate text-xs text-ink-muted">
-                      {[member.realNameZh, member.realNamePinyin].filter(Boolean).join(" · ") ||
-                        formatStatusLabel(member.status)}
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <PlayerAvatar
+                      src={member.avatarUrl}
+                      handle={member.currentHandle}
+                      ringColor={franchise.brandColor}
+                      size={32}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold text-ink">
+                        {member.currentHandle}
+                      </div>
+                      <div className="truncate text-xs text-ink-muted">
+                        {[member.realNameZh, member.realNamePinyin].filter(Boolean).join(" · ") ||
+                          formatStatusLabel(member.status, member.primaryRole)}
+                      </div>
                     </div>
                   </div>
-                  <span className="shrink-0 bg-surface-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">
-                    {formatRoleLabel(member.primaryRole)}
+                  <span className="shrink-0 bg-ink px-2 py-0.5 font-mono text-[10px] font-semibold text-surface">
+                    在役选手
                   </span>
                 </Link>
               ))}
             </div>
           )}
         </section>
+
+        {/* Current Coaching & Management Staff */}
+        {activeStaff.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-lg font-extrabold tracking-tight text-ink">当前赛训与管理团队</h2>
+              <span className="font-mono text-xs text-ink-muted tabular-nums">
+                {activeStaff.length} STAFF
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {activeStaff.map((member) => (
+                <Link
+                  key={member.id}
+                  href={`/players/${member.id}`}
+                  className="flex items-center justify-between gap-2.5 border border-border-subtle bg-surface-elevated p-3.5 transition-colors hover:border-border-strong"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <PlayerAvatar
+                      src={member.avatarUrl}
+                      handle={member.currentHandle}
+                      ringColor={franchise.brandColor}
+                      size={32}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold text-ink">
+                        {member.currentHandle}
+                      </div>
+                      <div className="truncate text-xs text-ink-muted">
+                        {[member.realNameZh, member.realNamePinyin].filter(Boolean).join(" · ") ||
+                          formatStatusLabel(member.status, member.primaryRole)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+                      {formatStatusLabel(member.status, member.primaryRole)}
+                    </span>
+                    <span className="bg-surface-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">
+                      {formatRoleLabel(member.primaryRole)}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Marquee / Top Bid Highlights (if any) */}
         {topBidTransfers.length > 0 && (
@@ -215,12 +277,28 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
                       {tr.player.currentHandle}
                       {tr.player.realNameZh ? ` (${tr.player.realNameZh})` : ""}
                     </Link>
+                    {shouldShowFeeSourceNote({
+                      feeSource: tr.feeSource,
+                      feeCny: tr.feeCny,
+                      isTopBid: tr.isTopBid,
+                      feeSourceNote: tr.feeSourceNote,
+                    }) && <p className="text-[11px] text-ink-muted">{tr.feeSourceNote}</p>}
                   </div>
-                  <div
-                    className="shrink-0 font-mono text-sm font-bold tabular-nums"
-                    style={{ color: PEL_TOKENS.color.accentMarquee }}
-                  >
-                    {formatFeeCny(tr.feeCny)}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span
+                      className="font-mono text-sm font-bold tabular-nums"
+                      style={{ color: PEL_TOKENS.color.accentMarquee }}
+                    >
+                      {formatFeeCny(tr.feeCny)}
+                    </span>
+                    {isCommunityReportedFee(tr.feeSource, tr.feeCny) && (
+                      <span
+                        title={tr.feeSourceNote ?? "媒体/社区报道转会费"}
+                        className="border border-border-default bg-surface-muted px-1 py-0.5 font-mono text-[9px] font-semibold text-ink-secondary"
+                      >
+                        媒报
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -228,12 +306,10 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
           </section>
         )}
 
-        {/* Seasonal Identity & Home City Tags */}
+        {/* Seasonal Participation & Honors */}
         <section className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-extrabold tracking-tight text-ink">
-              历届赛季身份与主场城市
-            </h2>
+            <h2 className="text-lg font-extrabold tracking-tight text-ink">历届赛季参赛与荣誉</h2>
             <span className="font-mono text-xs text-ink-muted tabular-nums">
               {identities.length} SEASONS
             </span>
@@ -253,15 +329,6 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
                   {formatSeasonLabel(identity.seasonCode)}
                 </span>
                 <span>{identity.displayNameZh}</span>
-                {identity.homeCity && (
-                  <span
-                    className={`font-mono text-[10px] ${
-                      identity.isChampion ? "text-surface/80" : "text-ink-muted"
-                    }`}
-                  >
-                    {identity.homeCity}
-                  </span>
-                )}
                 {identity.isChampion && (
                   <span className="font-mono text-[10px] font-bold">★ 冠军</span>
                 )}
@@ -270,10 +337,10 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
           </div>
         </section>
 
-        {/* Full Transfer In / Out Log */}
+        {/* Full Roster Movement Log */}
         <section className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-extrabold tracking-tight text-ink">历届核心转入转出记录</h2>
+            <h2 className="text-lg font-extrabold tracking-tight text-ink">历届人员变动记录</h2>
             <span className="font-mono text-xs text-ink-muted tabular-nums">
               {transfers.length} TRANSFERS
             </span>
@@ -317,6 +384,18 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
                       ← {tr.fromFranchise.canonicalCode}
                     </Link>
                   )}
+                  {tr.direction === "in" && !tr.fromFranchise && tr.fromExternalTeam && (
+                    <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-secondary">
+                      <span>
+                        ←{" "}
+                        {classifyNonCoreClub(tr.fromExternalTeam)?.canonicalName ??
+                          tr.fromExternalTeam}
+                      </span>
+                      <span className="border border-border-subtle bg-surface px-1 py-0.5 text-[10px] text-ink-muted">
+                        {classifyNonCoreClub(tr.fromExternalTeam)?.badgeLabel ?? "次级 / 非PEL"}
+                      </span>
+                    </span>
+                  )}
                   {tr.direction === "out" && tr.toFranchise && (
                     <Link
                       href={`/teams/${tr.toFranchise.id}`}
@@ -325,38 +404,73 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
                       → {tr.toFranchise.canonicalCode}
                     </Link>
                   )}
-                  {tr.isTopBid && (
+                  {tr.direction === "out" && !tr.toFranchise && tr.toExternalTeam && (
+                    <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-secondary">
+                      <span>
+                        →{" "}
+                        {classifyNonCoreClub(tr.toExternalTeam)?.canonicalName ?? tr.toExternalTeam}
+                      </span>
+                      <span className="border border-border-subtle bg-surface px-1 py-0.5 text-[10px] text-ink-muted">
+                        {classifyNonCoreClub(tr.toExternalTeam)?.badgeLabel ?? "次级 / 非PEL"}
+                      </span>
+                    </span>
+                  )}
+                  {tr.isTopBid ? (
                     <span
                       className="px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
                       style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
                     >
-                      标王
+                      当期标王
                     </span>
-                  )}
+                  ) : (tr.feeCny ?? 0) >= 3_000_000 ? (
+                    <span className="border border-border-strong bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
+                      重磅转会
+                    </span>
+                  ) : null}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-3">
-                  <span
-                    className="font-mono text-xs font-semibold tabular-nums"
-                    style={{
-                      color: tr.isTopBid
-                        ? PEL_TOKENS.color.accentMarquee
-                        : tr.feeCny
-                          ? PEL_TOKENS.color.inkPrimary
-                          : PEL_TOKENS.color.inkMuted,
-                    }}
-                  >
-                    {formatFeeCny(tr.feeCny)}
-                  </span>
-                  {tr.sourceUrl && (
-                    <a
-                      href={tr.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-mono text-[11px] text-accent-primary hover:underline"
+                <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="font-mono text-xs font-semibold tabular-nums"
+                      style={{
+                        color: tr.isTopBid
+                          ? PEL_TOKENS.color.accentMarquee
+                          : tr.feeCny
+                            ? PEL_TOKENS.color.inkPrimary
+                            : PEL_TOKENS.color.inkMuted,
+                      }}
                     >
-                      信源 ↗
-                    </a>
+                      {formatFeeCny(tr.feeCny)}
+                    </span>
+                    {isCommunityReportedFee(tr.feeSource, tr.feeCny) && (
+                      <span
+                        title={tr.feeSourceNote ?? "媒体/社区报道转会费"}
+                        className="border border-border-default bg-surface-muted px-1 py-0.5 font-mono text-[9px] font-semibold text-ink-secondary"
+                      >
+                        媒报
+                      </span>
+                    )}
+                    {tr.sourceUrl && (
+                      <a
+                        href={tr.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono text-[11px] text-accent-primary hover:underline"
+                      >
+                        信源 ↗
+                      </a>
+                    )}
+                  </div>
+                  {shouldShowFeeSourceNote({
+                    feeSource: tr.feeSource,
+                    feeCny: tr.feeCny,
+                    isTopBid: tr.isTopBid,
+                    feeSourceNote: tr.feeSourceNote,
+                  }) && (
+                    <p className="max-w-xs text-[10px] leading-snug text-ink-muted sm:text-right">
+                      {tr.feeSourceNote}
+                    </p>
                   )}
                 </div>
               </article>

@@ -1,12 +1,14 @@
 import { z } from "zod";
 import {
   DatePrecisionSchema,
+  FeeSourceSchema,
   PersonRoleSchema,
   PlayerAliasTypeSchema,
   PlayerStatusSchema,
   TransferTypeSchema,
   WindowTypeSchema,
 } from "./schemas.js";
+import { OFFICIAL_PEL_SEASON_BY_CODE } from "./seasons.js";
 
 /**
  * Deterministic chronological ordering for PEL season codes
@@ -34,6 +36,11 @@ export function parseSeasonSortKey(seasonCode: string): { year: number; splitOrd
 }
 
 export function compareSeasonCodes(a: string, b: string): number {
+  const oa = OFFICIAL_PEL_SEASON_BY_CODE.get(a);
+  const ob = OFFICIAL_PEL_SEASON_BY_CODE.get(b);
+  if (oa && ob) {
+    return oa.order - ob.order;
+  }
   const ka = parseSeasonSortKey(a);
   const kb = parseSeasonSortKey(b);
   if (ka.year !== kb.year) {
@@ -46,6 +53,10 @@ export function compareSeasonCodes(a: string, b: string): number {
 }
 
 export function formatSeasonLabel(seasonCode: string): string {
+  const official = OFFICIAL_PEL_SEASON_BY_CODE.get(seasonCode);
+  if (official) {
+    return official.label;
+  }
   const match = seasonCode.match(/^(\d{4})-(.+)$/);
   if (!match?.[1] || !match[2]) {
     return seasonCode;
@@ -65,6 +76,43 @@ export function formatSeasonLabel(seasonCode: string): string {
     return `${year} 冬`;
   }
   return `${year} ${split}`;
+}
+
+export function formatTransferTypeLabel(transferType: string): string {
+  switch (transferType) {
+    case "permanent":
+      return "正式转会";
+    case "loan":
+      return "租借 / 外派";
+    case "loan_return":
+      return "租借归队";
+    case "internal_dispatch":
+      return "海外分部外派";
+    case "internal_return":
+      return "海外分部归队";
+    case "academy_promotion":
+      return "青训 / 二队上调";
+    case "debut_join":
+      return "签约入队";
+    case "external_in":
+      return "外部俱乐部转入";
+    case "external_out":
+      return "转会至外部俱乐部";
+    case "free_agent_in":
+      return "自由人加盟";
+    case "release":
+      return "离队 / 解约";
+    case "retire":
+      return "退役";
+    case "status_change":
+      return "阵容状态调整";
+    case "staff":
+      return "赛训 / 管理层变动";
+    case "draft":
+      return "选秀加盟";
+    default:
+      return transferType;
+  }
 }
 
 /**
@@ -118,6 +166,7 @@ export const GraphPlayerSchema = z.object({
   primaryRole: PersonRoleSchema,
   status: PlayerStatusSchema,
   currentFranchiseId: z.string().nullable(),
+  avatarUrl: z.string().nullable().default(null),
 });
 export type GraphPlayer = z.infer<typeof GraphPlayerSchema>;
 
@@ -126,6 +175,8 @@ export const GraphTransferSchema = z.object({
   playerId: z.string(),
   fromFranchiseId: z.string().nullable(),
   toFranchiseId: z.string().nullable(),
+  fromExternalTeam: z.string().nullable().default(null),
+  toExternalTeam: z.string().nullable().default(null),
   transferDate: z.string(),
   rawDateText: z.string(),
   datePrecision: DatePrecisionSchema,
@@ -135,6 +186,8 @@ export const GraphTransferSchema = z.object({
   roleFrom: z.string().nullable(),
   roleTo: z.string().nullable(),
   feeCny: z.number().int().nullable(),
+  feeSource: FeeSourceSchema.default("undisclosed"),
+  feeSourceNote: z.string().nullable().default(null),
   isTopBid: z.boolean(),
   sourceUrl: z.string().nullable(),
   notes: z.string().nullable(),
@@ -175,6 +228,7 @@ export const TeammateSummarySchema = z.object({
   currentHandle: z.string(),
   realNameZh: z.string().nullable(),
   role: PersonRoleSchema,
+  avatarUrl: z.string().nullable().default(null),
 });
 export type TeammateSummary = z.infer<typeof TeammateSummarySchema>;
 
@@ -206,6 +260,7 @@ export const TeamRosterMemberSchema = z.object({
   realNamePinyin: z.string().nullable(),
   primaryRole: PersonRoleSchema,
   status: PlayerStatusSchema,
+  avatarUrl: z.string().nullable().default(null),
 });
 export type TeamRosterMember = z.infer<typeof TeamRosterMemberSchema>;
 
@@ -216,6 +271,7 @@ export const TeamTransferItemSchema = GraphTransferSchema.extend({
     currentHandle: z.string(),
     realNameZh: z.string().nullable(),
     primaryRole: PersonRoleSchema,
+    avatarUrl: z.string().nullable().default(null),
   }),
   fromFranchise: FranchiseSummarySchema.nullable(),
   toFranchise: FranchiseSummarySchema.nullable(),
@@ -252,6 +308,7 @@ export const EntitySearchPlayerHitSchema = z.object({
   matchedAlias: z.string().nullable(),
   primaryRole: PersonRoleSchema,
   currentFranchise: FranchiseSummarySchema.nullable(),
+  avatarUrl: z.string().nullable().default(null),
   hasTopBid: z.boolean(),
 });
 export type EntitySearchPlayerHit = z.infer<typeof EntitySearchPlayerHitSchema>;
@@ -294,6 +351,7 @@ export const TeammateGraphNodeSchema = z.object({
   id: z.string(),
   handle: z.string(),
   realNameZh: z.string().nullable(),
+  avatarUrl: z.string().nullable().default(null),
   aliases: z.array(z.string()),
   currentFranchiseId: z.string().nullable(),
   primaryFranchiseId: z.string().nullable(),

@@ -6,6 +6,7 @@ import {
   type TeammateGraphNode,
   type TeammateGraphResponse,
 } from "@pel/shared";
+import { type AvatarSpriteSource, CircularAvatarCache } from "./avatar-cache.js";
 import { Camera2D, type CameraState, type Point2D, type WorldBounds } from "./camera.js";
 import { computeTeammateNodeRadius } from "./force-layout.js";
 import {
@@ -54,6 +55,8 @@ export interface TeammatePureRenderInput {
   viewportWidth: number;
   viewportHeight: number;
   dpr: number;
+  avatarCache?: CircularAvatarCache | null;
+  starNodeIds?: ReadonlySet<string>;
 }
 
 export interface TeammateRendererOptions {
@@ -81,6 +84,185 @@ const NODE_LABEL_FONT =
 const PATH_BADGE_FONT =
   '700 10px "JetBrains Mono", "Cascadia Mono", "PingFang SC", ui-monospace, monospace';
 const DRAG_THRESHOLD_PX = 4;
+
+/** Screen-space radius threshold (px) above which ALL visible nodes show circular avatars */
+export const AVATAR_LOD_SCREEN_RADIUS = 12;
+export const CORE_STAR_AVATAR_COUNT = 16;
+
+/**
+ * Selects the top core star nodes (by combined marquee top-bid + teammate centrality + tenure)
+ * that render crisp circular avatars even in panoramic macro zoom.
+ */
+export function computeCoreStarPlayerIds(
+  nodes: readonly TeammateGraphNode[],
+  limit = CORE_STAR_AVATAR_COUNT,
+): Set<string> {
+  const ranked = [...nodes]
+    .map((node) => ({
+      id: node.id,
+      score:
+        node.topBidCount * 160 +
+        (node.avatarUrl ? 115 : 0) +
+        node.teammateCount * 6 +
+        node.seasonCount * 4,
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  const stars = new Set<string>();
+  for (let i = 0; i < Math.min(limit, ranked.length); i += 1) {
+    const item = ranked[i];
+    if (item) {
+      stars.add(item.id);
+    }
+  }
+  return stars;
+}
+
+/**
+ * Computes screen-space placement for a BFS path edge micro-badge, displacing it
+ * along the edge normal whenever adjacent nodes are close enough to crowd the badge.
+ */
+export function computePathEdgeBadgePlacement(params: {
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  badgeWidth: number;
+  badgeHeight: number;
+  startNodeRadiusPx: number;
+  endNodeRadiusPx: number;
+  edgeIndex: number;
+  viewportCenterX: number;
+  viewportCenterY: number;
+}): {
+  centerX: number;
+  centerY: number;
+  midX: number;
+  midY: number;
+  displaced: boolean;
+} {
+  const {
+    sx,
+    sy,
+    tx,
+    ty,
+    badgeWidth,
+    badgeHeight,
+    startNodeRadiusPx,
+    endNodeRadiusPx,
+    edgeIndex,
+    viewportCenterX,
+    viewportCenterY,
+  } = params;
+  const midX = (sx + tx) * 0.5;
+  const midY = (sy + ty) * 0.5;
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const segLen = Math.hypot(dx, dy);
+
+  const requiredClearance = badgeWidth + startNodeRadiusPx + endNodeRadiusPx + 20;
+  if (segLen >= requiredClearance || segLen < 1e-3) {
+    return { centerX: midX, centerY: midY, midX, midY, displaced: false };
+  }
+
+  // Unit normal perpendicular to edge segment
+  let nx = -dy / segLen;
+  let ny = dx / segLen;
+
+  // Prefer pushing away from viewport center, alternating side on multi-hop chains
+  const awayDot = (midX - viewportCenterX) * nx + (midY - viewportCenterY) * ny;
+  if (awayDot < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  if (edgeIndex % 2 === 1) {
+    nx = -nx;
+    ny = -ny;
+  }
+
+  const maxEndpointR = Math.max(startNodeRadiusPx, endNodeRadiusPx);
+  const offsetDist = Math.max(24, maxEndpointR + badgeHeight * 0.5 + 10);
+  return {
+    centerX: midX + nx * offsetDist,
+    centerY: midY + ny * offsetDist,
+    midX,
+    midY,
+    displaced: true,
+  };
+}
+
+function drawCircularSpriteWithRing(params: {
+  ctx: Canvas2DContextLike;
+  sprite: AvatarSpriteSource;
+  cx: number;
+  cy: number;
+  radius: number;
+  ringColor: string;
+  ringWidth: number;
+  whiteHaloWidth?: number;
+  outerHairlineColor?: string;
+  outerHairlineWidth?: number;
+  dimmed?: boolean;
+}): void {
+  const {
+    ctx,
+    sprite,
+    cx,
+    cy,
+    radius,
+    ringColor,
+    ringWidth,
+    whiteHaloWidth = 0,
+    outerHairlineColor,
+    outerHairlineWidth = 0,
+    dimmed = false,
+  } = params;
+
+  if (whiteHaloWidth > 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + whiteHaloWidth, 0, Math.PI * 2);
+    ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+    ctx.fill();
+  }
+
+  const drawSize = radius * 2;
+  if (ctx.drawImage) {
+    if (dimmed) {
+      const prevAlpha = ctx.globalAlpha ?? 1;
+      ctx.globalAlpha = 0.28;
+      ctx.drawImage(sprite, cx - radius, cy - radius, drawSize, drawSize);
+      ctx.globalAlpha = prevAlpha;
+
+      // Subtle light cool-gray desaturating veil in dimmed state
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(242, 243, 245, 0.52)";
+      ctx.fill();
+    } else {
+      ctx.drawImage(sprite, cx - radius, cy - radius, drawSize, drawSize);
+    }
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = dimmed ? PEL_TOKENS.color.surfaceMuted : PEL_TOKENS.color.surfaceElevated;
+    ctx.fill();
+  }
+
+  // Crisp perimeter border ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = ringColor;
+  ctx.lineWidth = ringWidth;
+  ctx.stroke();
+
+  if (outerHairlineColor && outerHairlineWidth > 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + ringWidth * 0.5 + outerHairlineWidth * 1.4, 0, Math.PI * 2);
+    ctx.strokeStyle = outerHairlineColor;
+    ctx.lineWidth = outerHairlineWidth;
+    ctx.stroke();
+  }
+}
 
 function estimateTextWidth(text: string, paddingX: number, ctx?: Canvas2DContextLike): number {
   if (ctx) {
@@ -290,10 +472,13 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
     viewportWidth,
     viewportHeight,
     dpr,
+    avatarCache = null,
+    starNodeIds: providedStarIds,
   } = input;
 
   const cam = camera.getState();
-  const invZoom = 1 / Math.max(0.4, cam.zoom);
+  const invZoom = 1 / Math.max(0.25, cam.zoom);
+  const starNodeIds = providedStarIds ?? computeCoreStarPlayerIds(graph.nodes);
 
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -504,10 +689,12 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       ctx.stroke();
     }
 
-    // Pass 2d: Nodes (dimmed first, then normal/active, then path/focused on top)
+    // Pass 2d: Nodes (dimmed first, then regular dots, then star avatars, then path/focused avatars on top)
     const dimmedNodeIndices: number[] = [];
     const regularNodeIndices: number[] = [];
+    const starNodeIndices: number[] = [];
     const highlightedNodeIndices: number[] = [];
+    const renderedScreenRadiusById = new Map<string, number>();
 
     for (let i = 0; i < visibleNodeIndices.length; i += 1) {
       const idx = visibleNodeIndices[i];
@@ -525,12 +712,14 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         highlightedNodeIndices.push(idx);
       } else if (hasAnyDimming) {
         dimmedNodeIndices.push(idx);
+      } else if (starNodeIds.has(node.id)) {
+        starNodeIndices.push(idx);
       } else {
         regularNodeIndices.push(idx);
       }
     }
 
-    // Draw dimmed nodes
+    // Draw dimmed nodes (LOD: zoomed-in nodes keep dimmed circular sprites; panoramic nodes stay quiet dots)
     for (let i = 0; i < dimmedNodeIndices.length; i += 1) {
       const idx = dimmedNodeIndices[i];
       if (idx === undefined) continue;
@@ -538,8 +727,32 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       if (!node) continue;
       const px = positions[idx * 2] ?? 0;
       const py = positions[idx * 2 + 1] ?? 0;
-      const r = computeTeammateNodeRadius(node.teammateCount, node.topBidCount) * 0.92;
+      const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
+      const screenR = baseR * cam.zoom;
+      renderedScreenRadiusById.set(node.id, screenR);
 
+      if (screenR >= AVATAR_LOD_SCREEN_RADIUS && avatarCache) {
+        const club = node.primaryFranchiseId
+          ? franchiseById.get(node.primaryFranchiseId)
+          : undefined;
+        const ringColor = club?.brandColor ?? PEL_TOKENS.color.edgeDefault;
+        const { sprite } = avatarCache.getNodeSprite(node.avatarUrl, node.handle, ringColor);
+        if (sprite) {
+          drawCircularSpriteWithRing({
+            ctx,
+            sprite,
+            cx: px,
+            cy: py,
+            radius: baseR,
+            ringColor: PEL_TOKENS.color.edgeDefault,
+            ringWidth: 1.3 * invZoom,
+            dimmed: true,
+          });
+          continue;
+        }
+      }
+
+      const r = baseR * 0.92;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fillStyle = PEL_TOKENS.color.surfaceMuted;
@@ -549,7 +762,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       ctx.stroke();
     }
 
-    // Draw default-state nodes (pure white fill + primary club ring + dark core for star hubs)
+    // Draw regular nodes (LOD: screenRadius >= 12px renders circular avatar/monogram; < 12px keeps restrained V2 club-ring dots)
     for (let i = 0; i < regularNodeIndices.length; i += 1) {
       const idx = regularNodeIndices[i];
       if (idx === undefined) continue;
@@ -557,12 +770,31 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       if (!node) continue;
       const px = positions[idx * 2] ?? 0;
       const py = positions[idx * 2 + 1] ?? 0;
-      const r = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
+      const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
+      const screenR = baseR * cam.zoom;
       const club = node.primaryFranchiseId ? franchiseById.get(node.primaryFranchiseId) : undefined;
       const ringColor = club?.brandColor ?? PEL_TOKENS.color.inkSecondary;
 
+      if (screenR >= AVATAR_LOD_SCREEN_RADIUS && avatarCache) {
+        const { sprite } = avatarCache.getNodeSprite(node.avatarUrl, node.handle, ringColor);
+        if (sprite) {
+          renderedScreenRadiusById.set(node.id, screenR);
+          drawCircularSpriteWithRing({
+            ctx,
+            sprite,
+            cx: px,
+            cy: py,
+            radius: baseR,
+            ringColor,
+            ringWidth: (node.topBidCount > 0 ? 2.2 : 1.7) * invZoom,
+          });
+          continue;
+        }
+      }
+
+      renderedScreenRadiusById.set(node.id, screenR);
       ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.arc(px, py, baseR, 0, Math.PI * 2);
       ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
       ctx.fill();
       ctx.strokeStyle = ringColor;
@@ -571,13 +803,56 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
 
       if (node.topBidCount > 0 || node.teammateCount >= 18) {
         ctx.beginPath();
-        ctx.arc(px, py, Math.max(2.1, r * 0.34), 0, Math.PI * 2);
+        ctx.arc(px, py, Math.max(2.1, baseR * 0.34), 0, Math.PI * 2);
         ctx.fillStyle = PEL_TOKENS.color.inkPrimary;
         ctx.fill();
       }
     }
 
-    // Draw highlighted / path nodes on top
+    // Draw Top 16 core star nodes (ALWAYS show crisp circular avatars / monogram badges even in panorama)
+    for (let i = 0; i < starNodeIndices.length; i += 1) {
+      const idx = starNodeIndices[i];
+      if (idx === undefined) continue;
+      const node = graph.nodes[idx];
+      if (!node) continue;
+      const px = positions[idx * 2] ?? 0;
+      const py = positions[idx * 2 + 1] ?? 0;
+      const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
+      const starMinWorldR = (node.topBidCount > 0 ? 15 : 13.5) * invZoom;
+      const r = Math.max(baseR, starMinWorldR);
+      renderedScreenRadiusById.set(node.id, r * cam.zoom);
+
+      const club = node.primaryFranchiseId ? franchiseById.get(node.primaryFranchiseId) : undefined;
+      const ringColor = club?.brandColor ?? PEL_TOKENS.color.inkPrimary;
+      const spriteRes = avatarCache
+        ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, ringColor)
+        : { sprite: null, isPhoto: false };
+
+      if (spriteRes.sprite) {
+        drawCircularSpriteWithRing({
+          ctx,
+          sprite: spriteRes.sprite,
+          cx: px,
+          cy: py,
+          radius: r,
+          ringColor: node.topBidCount > 0 ? PEL_TOKENS.color.accentMarquee : ringColor,
+          ringWidth: (node.topBidCount > 0 ? 2.3 : 2.0) * invZoom,
+          whiteHaloWidth: 1.8 * invZoom,
+          outerHairlineColor: PEL_TOKENS.color.inkPrimary,
+          outerHairlineWidth: 0.75 * invZoom,
+        });
+      } else {
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+        ctx.fill();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 2.4 * invZoom;
+        ctx.stroke();
+      }
+    }
+
+    // Draw highlighted / path nodes on top (ALWAYS render crisp circular avatars / monogram badges)
     const pathStartId = activePath?.nodeIds[0] ?? null;
     const pathEndId = activePath?.nodeIds[activePath.nodeIds.length - 1] ?? null;
 
@@ -593,71 +868,124 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       const isEndpoint = node.id === pathStartId || node.id === pathEndId;
       const isPrimaryFocus =
         node.id === highlight.focusedPlayerId || node.id === highlight.hoveredPlayerId;
+      const club = node.primaryFranchiseId ? franchiseById.get(node.primaryFranchiseId) : undefined;
+      const clubRingColor = club?.brandColor ?? PEL_TOKENS.color.inkPrimary;
 
       if (inPath) {
-        const r = isEndpoint ? Math.max(8.5, baseR + 2.2) : Math.max(7.2, baseR + 1.2);
-        ctx.beginPath();
-        ctx.arc(px, py, r + 2.6 * invZoom, 0, Math.PI * 2);
-        ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
-        ctx.fill();
+        const minScreenR = isEndpoint ? 18 : 15;
+        const r = Math.max(baseR + (isEndpoint ? 2.2 : 1.2), minScreenR * invZoom);
+        renderedScreenRadiusById.set(node.id, r * cam.zoom);
 
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fillStyle = isEndpoint
-          ? PEL_TOKENS.color.accentMarquee
-          : PEL_TOKENS.color.surfaceElevated;
-        ctx.fill();
-        ctx.strokeStyle = PEL_TOKENS.color.accentMarquee;
-        ctx.lineWidth = 2.6 * invZoom;
-        ctx.stroke();
+        const spriteRes = avatarCache
+          ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, PEL_TOKENS.color.accentMarquee)
+          : { sprite: null, isPhoto: false };
 
-        if (isEndpoint) {
+        if (spriteRes.sprite) {
+          drawCircularSpriteWithRing({
+            ctx,
+            sprite: spriteRes.sprite,
+            cx: px,
+            cy: py,
+            radius: r,
+            ringColor: PEL_TOKENS.color.accentMarquee,
+            ringWidth: (isEndpoint ? 3.0 : 2.5) * invZoom,
+            whiteHaloWidth: 2.8 * invZoom,
+          });
+        } else {
           ctx.beginPath();
-          ctx.arc(px, py, Math.max(2.2, r * 0.34), 0, Math.PI * 2);
+          ctx.arc(px, py, r + 2.6 * invZoom, 0, Math.PI * 2);
           ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
           ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fillStyle = isEndpoint
+            ? PEL_TOKENS.color.accentMarquee
+            : PEL_TOKENS.color.surfaceElevated;
+          ctx.fill();
+          ctx.strokeStyle = PEL_TOKENS.color.accentMarquee;
+          ctx.lineWidth = 2.6 * invZoom;
+          ctx.stroke();
         }
       } else if (isPrimaryFocus) {
-        const r = baseR + 2;
-        ctx.beginPath();
-        ctx.arc(px, py, r + 2.5 * invZoom, 0, Math.PI * 2);
-        ctx.strokeStyle = PEL_TOKENS.color.inkPrimary;
-        ctx.lineWidth = 1.3 * invZoom;
-        ctx.stroke();
+        const r = Math.max(baseR + 2, 17.5 * invZoom);
+        renderedScreenRadiusById.set(node.id, r * cam.zoom);
 
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fillStyle = PEL_TOKENS.color.inkPrimary;
-        ctx.fill();
+        const spriteRes = avatarCache
+          ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, clubRingColor)
+          : { sprite: null, isPhoto: false };
 
-        ctx.beginPath();
-        ctx.arc(px, py, Math.max(2.2, r * 0.36), 0, Math.PI * 2);
-        ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
-        ctx.fill();
-      } else {
-        const club = node.primaryFranchiseId
-          ? franchiseById.get(node.primaryFranchiseId)
-          : undefined;
-        ctx.beginPath();
-        ctx.arc(px, py, baseR + 0.6, 0, Math.PI * 2);
-        ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
-        ctx.fill();
-        ctx.strokeStyle = PEL_TOKENS.color.inkPrimary;
-        ctx.lineWidth = 2.1 * invZoom;
-        ctx.stroke();
-
-        if (club) {
+        if (spriteRes.sprite) {
+          drawCircularSpriteWithRing({
+            ctx,
+            sprite: spriteRes.sprite,
+            cx: px,
+            cy: py,
+            radius: r,
+            ringColor: PEL_TOKENS.color.inkPrimary,
+            ringWidth: 2.6 * invZoom,
+            whiteHaloWidth: 2.4 * invZoom,
+            outerHairlineColor: PEL_TOKENS.color.inkPrimary,
+            outerHairlineWidth: 1.0 * invZoom,
+          });
+        } else {
           ctx.beginPath();
-          ctx.arc(px, py, Math.max(2, baseR * 0.38), 0, Math.PI * 2);
-          ctx.fillStyle = club.brandColor;
+          ctx.arc(px, py, r + 2.5 * invZoom, 0, Math.PI * 2);
+          ctx.strokeStyle = PEL_TOKENS.color.inkPrimary;
+          ctx.lineWidth = 1.3 * invZoom;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fillStyle = PEL_TOKENS.color.inkPrimary;
           ctx.fill();
+        }
+      } else {
+        // 1-hop neighbor or club-focused node: show avatar when zoomed in OR if core star
+        const showAvatar = baseR * cam.zoom >= AVATAR_LOD_SCREEN_RADIUS || starNodeIds.has(node.id);
+        const r = showAvatar
+          ? Math.max(baseR + 0.8, (starNodeIds.has(node.id) ? 13 : 12) * invZoom)
+          : baseR + 0.6;
+        renderedScreenRadiusById.set(node.id, r * cam.zoom);
+
+        const spriteRes =
+          showAvatar && avatarCache
+            ? avatarCache.getNodeSprite(node.avatarUrl, node.handle, clubRingColor)
+            : { sprite: null, isPhoto: false };
+
+        if (spriteRes.sprite) {
+          drawCircularSpriteWithRing({
+            ctx,
+            sprite: spriteRes.sprite,
+            cx: px,
+            cy: py,
+            radius: r,
+            ringColor: PEL_TOKENS.color.inkPrimary,
+            ringWidth: 2.0 * invZoom,
+            whiteHaloWidth: 1.4 * invZoom,
+          });
+        } else {
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+          ctx.fill();
+          ctx.strokeStyle = PEL_TOKENS.color.inkPrimary;
+          ctx.lineWidth = 2.1 * invZoom;
+          ctx.stroke();
+
+          if (club) {
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(2, r * 0.38), 0, Math.PI * 2);
+            ctx.fillStyle = club.brandColor;
+            ctx.fill();
+          }
         }
       }
     }
 
     ctx.restore();
 
-    // 3. Screen-space co-stint micro-badges along shortest path edges (forced render, high contrast)
+    // 3. Screen-space co-stint micro-badges along shortest path edges (with normal offset when nodes are close)
     const occupiedBadgeRects: Rect2D[] = [];
     if (activePath && activePath.edges.length > 0) {
       ctx.save();
@@ -677,14 +1005,38 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         const tx = (positions[tIdx * 2] ?? 0) * cam.zoom + cam.x;
         const ty = (positions[tIdx * 2 + 1] ?? 0) * cam.zoom + cam.y;
 
-        const midX = (sx + tx) * 0.5;
-        const midY = (sy + ty) * 0.5;
         const badgeText = formatCoStintEdgeBadge(edge);
         const bw = estimateTextWidth(badgeText, 12, ctx);
         const bh = 18;
+        const startR = renderedScreenRadiusById.get(edge.source) ?? 16;
+        const endR = renderedScreenRadiusById.get(edge.target) ?? 16;
 
-        const rx = Math.round(midX - bw * 0.5) + 0.5;
-        const ry = Math.round(midY - bh * 0.5) + 0.5;
+        const placement = computePathEdgeBadgePlacement({
+          sx,
+          sy,
+          tx,
+          ty,
+          badgeWidth: bw,
+          badgeHeight: bh,
+          startNodeRadiusPx: startR,
+          endNodeRadiusPx: endR,
+          edgeIndex: i,
+          viewportCenterX: viewportWidth * 0.5,
+          viewportCenterY: viewportHeight * 0.5,
+        });
+
+        // Subtle leader line connecting displaced micro-badge back to its edge midpoint
+        if (placement.displaced) {
+          ctx.beginPath();
+          ctx.moveTo(placement.midX, placement.midY);
+          ctx.lineTo(placement.centerX, placement.centerY);
+          ctx.strokeStyle = PEL_TOKENS.color.accentMarquee;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+
+        const rx = Math.round(placement.centerX - bw * 0.5) + 0.5;
+        const ry = Math.round(placement.centerY - bh * 0.5) + 0.5;
 
         ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
         ctx.fillRect(rx, ry, bw, bh);
@@ -711,9 +1063,9 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
     const labelCandidates: LabelCandidate<TeammateLabelMeta>[] = [];
     const labelViewport: Rect2D = {
       minX: 12,
-      minY: 54,
+      minY: 64,
       maxX: Math.max(40, viewportWidth - 12),
-      maxY: Math.max(80, viewportHeight - 64),
+      maxY: Math.max(88, viewportHeight - 64),
     };
 
     for (let i = 0; i < visibleNodeIndices.length; i += 1) {
@@ -744,12 +1096,18 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         continue;
       }
 
-      const rScreen = computeTeammateNodeRadius(node.teammateCount, node.topBidCount) * cam.zoom;
+      const rScreen =
+        renderedScreenRadiusById.get(node.id) ??
+        computeTeammateNodeRadius(node.teammateCount, node.topBidCount) * cam.zoom;
       const text = node.handle;
       const width = estimateTextWidth(text, 10, ctx);
       const height = 18;
 
-      let priority = node.teammateCount * 10 + node.topBidCount * 70 + node.seasonCount * 4;
+      let priority =
+        node.teammateCount * 10 +
+        node.topBidCount * 70 +
+        node.seasonCount * 4 +
+        (starNodeIds.has(node.id) ? 180 : 0);
       let variant: TeammateLabelMeta["variant"] = "default";
 
       if (inPath) {
@@ -766,7 +1124,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         variant = "neighbor";
       }
 
-      const yOffset = Math.max(14, rScreen + 11);
+      const yOffset = Math.max(15, rScreen + 12);
       labelCandidates.push({
         id: `node-${node.id}`,
         anchorX: sx,
@@ -776,12 +1134,12 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         priority,
         padding: inPath ? 3 : 5,
         offsets: [
-          { dx: 0, dy: -yOffset },
           { dx: 0, dy: yOffset },
-          { dx: width * 0.5 + rScreen + 6, dy: 0 },
-          { dx: -(width * 0.5 + rScreen + 6), dy: 0 },
-          { dx: 0, dy: -(yOffset + 20) },
+          { dx: 0, dy: -yOffset },
+          { dx: width * 0.5 + rScreen + 8, dy: 0 },
+          { dx: -(width * 0.5 + rScreen + 8), dy: 0 },
           { dx: 0, dy: yOffset + 20 },
+          { dx: 0, dy: -(yOffset + 20) },
         ],
         meta: { node, text, variant },
       });
@@ -840,11 +1198,13 @@ export class TeammateCanvasRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly camera: Camera2D;
   private readonly options: TeammateRendererOptions;
+  private readonly avatarCache: CircularAvatarCache;
 
   private graph: TeammateGraphResponse | null = null;
   private adjacency: TeammateAdjacencyGraph | null = null;
   private franchiseById = new Map<string, FranchiseSummary>();
   private nodeIndexById = new Map<string, number>();
+  private starNodeIds = new Set<string>();
   private positions: Float32Array = new Float32Array(0);
   private nodeQuadtree: Quadtree<number> | null = null;
 
@@ -884,6 +1244,13 @@ export class TeammateCanvasRenderer {
     }
     this.ctx = context;
     this.camera = new Camera2D({ minZoom: 0.25, maxZoom: 4.5 });
+    this.avatarCache = new CircularAvatarCache({
+      spriteSize: 160,
+      portraitVerticalBias: 0.2,
+      onSpriteReady: () => {
+        this.scheduleRender();
+      },
+    });
 
     this.resizeToContainer();
     this.bindEvents();
@@ -893,11 +1260,16 @@ export class TeammateCanvasRenderer {
     this.graph = graph;
     this.adjacency = buildTeammateAdjacency(graph.nodes, graph.edges);
     this.franchiseById = new Map(graph.franchises.map((f) => [f.id, f]));
+    this.starNodeIds = computeCoreStarPlayerIds(graph.nodes);
     this.nodeIndexById = new Map();
     for (let i = 0; i < graph.nodes.length; i += 1) {
       const node = graph.nodes[i];
       if (node) {
         this.nodeIndexById.set(node.id, i);
+        // Pre-warm top core star avatars so panorama renders immediately once loaded
+        if (this.starNodeIds.has(node.id) && node.avatarUrl) {
+          this.avatarCache.getPhotoSprite(node.avatarUrl);
+        }
       }
     }
     this.scheduleRender();
@@ -1063,6 +1435,7 @@ export class TeammateCanvasRenderer {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.avatarCache.destroy();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.unbindEvents();
@@ -1100,6 +1473,8 @@ export class TeammateCanvasRenderer {
         viewportWidth: this.viewportWidth,
         viewportHeight: this.viewportHeight,
         dpr: this.dpr,
+        avatarCache: this.avatarCache,
+        starNodeIds: this.starNodeIds,
       });
       this.options.onFrameMetrics?.(metrics);
     } else {
@@ -1150,7 +1525,8 @@ export class TeammateCanvasRenderer {
     }
     const cam = this.camera.getState();
     const world = this.camera.screenToWorld(screenX, screenY);
-    const searchPad = 18 / Math.max(0.3, cam.zoom);
+    const invZoom = 1 / Math.max(0.25, cam.zoom);
+    const searchPad = 24 * invZoom;
     const candidates = this.nodeQuadtree.query({
       minX: world.x - searchPad,
       minY: world.y - searchPad,
@@ -1160,7 +1536,7 @@ export class TeammateCanvasRenderer {
 
     let bestIndex: number | null = null;
     let bestDistSq = Number.POSITIVE_INFINITY;
-    const hitToleranceWorld = 5 / Math.max(0.35, cam.zoom);
+    const hitToleranceWorld = 5 * invZoom;
 
     for (let i = 0; i < candidates.length; i += 1) {
       const idx = candidates[i];
@@ -1169,7 +1545,9 @@ export class TeammateCanvasRenderer {
       if (!node) continue;
       const px = this.positions[idx * 2] ?? 0;
       const py = this.positions[idx * 2 + 1] ?? 0;
-      const r = computeTeammateNodeRadius(node.teammateCount, node.topBidCount) + hitToleranceWorld;
+      const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
+      const effectiveR = this.starNodeIds.has(node.id) ? Math.max(baseR, 14 * invZoom) : baseR;
+      const r = effectiveR + hitToleranceWorld;
       const dx = world.x - px;
       const dy = world.y - py;
       const distSq = dx * dx + dy * dy;

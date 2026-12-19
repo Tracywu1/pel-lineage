@@ -9,6 +9,8 @@ import {
   type TeammateGraphNode,
 } from "@pel/shared";
 import Link from "next/link";
+import { ClubName } from "@/components/club-name";
+import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
 
 interface TeammateDetailCardProps {
@@ -71,17 +73,23 @@ export function TeammateDetailCard({
             <>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  {displayClub ? (
-                    <TeamCrest
-                      src={displayClub.logoUrl}
-                      alt={displayClub.canonicalCode}
-                      size={30}
+                  <div className="relative shrink-0">
+                    <PlayerAvatar
+                      src={focusedPlayer.avatarUrl}
+                      handle={focusedPlayer.handle}
+                      ringColor={displayClub?.brandColor ?? PEL_TOKENS.color.inkPrimary}
+                      size={44}
                     />
-                  ) : (
-                    <span className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center bg-surface-muted font-mono text-[10px] font-bold text-ink-muted">
-                      PEL
-                    </span>
-                  )}
+                    {displayClub && (
+                      <span className="absolute -right-1 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-border-subtle bg-surface-elevated p-0.5">
+                        <TeamCrest
+                          src={displayClub.logoUrl}
+                          alt={displayClub.canonicalCode}
+                          size={13}
+                        />
+                      </span>
+                    )}
+                  </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="font-mono text-[10px] font-semibold tracking-[0.12em] text-ink-muted uppercase">
@@ -134,7 +142,7 @@ export function TeammateDetailCard({
                 </div>
                 <div>
                   <div className="text-[10px] text-ink-muted">主属俱乐部</div>
-                  <div className="truncate text-sm font-bold italic text-ink">
+                  <div className="truncate pr-1 text-sm font-bold italic text-ink">
                     {displayClub?.canonicalCode ?? "—"}
                   </div>
                 </div>
@@ -182,13 +190,18 @@ export function TeammateDetailCard({
                           className="flex cursor-pointer items-center justify-between gap-2 bg-surface px-2 py-1.5 text-left text-xs transition-colors hover:bg-surface-muted"
                         >
                           <span className="flex min-w-0 items-center gap-1.5">
-                            {stintClub && (
-                              <TeamCrest
-                                src={stintClub.logoUrl}
-                                alt={stintClub.canonicalCode}
-                                size={15}
-                              />
-                            )}
+                            <PlayerAvatar
+                              src={mate.avatarUrl}
+                              handle={mate.handle}
+                              ringColor={
+                                stintClub?.brandColor ??
+                                (mate.primaryFranchiseId
+                                  ? franchiseById.get(mate.primaryFranchiseId)?.brandColor
+                                  : undefined) ??
+                                PEL_TOKENS.color.inkSecondary
+                              }
+                              size={20}
+                            />
                             <span className="truncate font-semibold text-ink">{mate.handle}</span>
                             {mate.realNameZh && (
                               <span className="truncate text-[10px] text-ink-muted">
@@ -213,7 +226,7 @@ export function TeammateDetailCard({
                   onClick={() => onSwitchToTimelineFocusPlayer(focusedPlayer.id)}
                   className="w-full cursor-pointer bg-ink px-3 py-1.5 text-center text-xs font-semibold text-surface transition-opacity hover:opacity-90"
                 >
-                  切回转会轨道聚焦此人 →
+                  切回流动轨道聚焦此人 →
                 </button>
                 <Link
                   href={`/players/${focusedPlayer.id}`}
@@ -234,17 +247,37 @@ export function TeammateDetailCard({
                     <button
                       type="button"
                       onClick={() => onFocusPlayer(edgeSource.id)}
-                      className="cursor-pointer hover:underline"
+                      className="inline-flex cursor-pointer items-center gap-1.5 hover:underline"
                     >
-                      {edgeSource.handle}
+                      <PlayerAvatar
+                        src={edgeSource.avatarUrl}
+                        handle={edgeSource.handle}
+                        ringColor={
+                          (edgeSource.primaryFranchiseId
+                            ? franchiseById.get(edgeSource.primaryFranchiseId)?.brandColor
+                            : undefined) ?? PEL_TOKENS.color.inkSecondary
+                        }
+                        size={22}
+                      />
+                      <span>{edgeSource.handle}</span>
                     </button>
                     <span className="font-mono text-xs text-ink-subtle">↔</span>
                     <button
                       type="button"
                       onClick={() => onFocusPlayer(edgeTarget.id)}
-                      className="cursor-pointer hover:underline"
+                      className="inline-flex cursor-pointer items-center gap-1.5 hover:underline"
                     >
-                      {edgeTarget.handle}
+                      <PlayerAvatar
+                        src={edgeTarget.avatarUrl}
+                        handle={edgeTarget.handle}
+                        ringColor={
+                          (edgeTarget.primaryFranchiseId
+                            ? franchiseById.get(edgeTarget.primaryFranchiseId)?.brandColor
+                            : undefined) ?? PEL_TOKENS.color.inkSecondary
+                        }
+                        size={22}
+                      />
+                      <span>{edgeTarget.handle}</span>
                     </button>
                   </h2>
                 </div>
@@ -273,16 +306,13 @@ export function TeammateDetailCard({
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           {club && (
-                            <TeamCrest src={club.logoUrl} alt={club.canonicalCode} size={18} />
+                            <TeamCrest src={club.logoUrl} alt={club.canonicalNameZh} size={18} />
                           )}
-                          <span className="font-extrabold italic text-ink">
-                            {stint.franchiseCode}
-                          </span>
-                          {club && (
-                            <span className="truncate text-[11px] text-ink-muted">
-                              {club.canonicalNameZh}
-                            </span>
-                          )}
+                          <ClubName
+                            nameZh={club?.canonicalNameZh ?? stint.franchiseCode}
+                            code={club?.canonicalCode ?? stint.franchiseCode}
+                            className="truncate pr-1 font-extrabold italic text-ink"
+                          />
                         </div>
                         <span className="shrink-0 font-mono text-[11px] font-semibold text-ink-secondary">
                           {formatSeasonLabel(stint.seasonCode)}
@@ -321,17 +351,14 @@ export function TeammateDetailCard({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-base font-extrabold italic tracking-tight text-ink">
-                        {focusedFranchise.canonicalCode}
-                      </span>
-                      {focusedFranchise.homeCity && (
-                        <span className="bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-                          {focusedFranchise.homeCity}
-                        </span>
-                      )}
+                      <ClubName
+                        nameZh={focusedFranchise.canonicalNameZh}
+                        code={focusedFranchise.canonicalCode}
+                        className="truncate pr-1 text-base font-extrabold italic tracking-tight text-ink"
+                      />
                     </div>
                     <p className="truncate text-xs text-ink-muted">
-                      {focusedFranchise.canonicalNameZh}
+                      {focusedFranchise.canonicalNameEn}
                     </p>
                   </div>
                 </div>

@@ -1,0 +1,1936 @@
+{
+  "$comment": "PEL 非官方/多方媒报及竞拍日志交叉核验的转会费补充表（覆盖 2021 S3 — 2026 夏全档位，严格区分成交价与仅挂牌价）。绝不覆盖 feeSource='official' 官方入库记录。",
+  "schemaVersion": 1,
+  "exampleTemplate": {
+    "playerSlugOrHandle": "Paraboy",
+    "fromFranchise": "NV",
+    "toFranchise": "JDG",
+    "seasonCode": "2024-Fall",
+    "transferDate": "2024-06-24",
+    "feeCny": 7000000,
+    "feeSource": "community_reported",
+    "feeSourceNote": "多方媒报一致说明（仅作结构示例）"
+  },
+  "entries": [
+    {
+      "playerSlugOrHandle": "锁骨",
+      "fromFranchise": "LGD",
+      "toFranchise": "PAI",
+      "seasonCode": "2021-S3",
+      "transferDate": "2021-06-27",
+      "feeCny": 500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方媒报一致：腾讯新闻/搜狐等报道 2021 S3 选秀大会由 LGDy 转会至 PAI（成交价 50 万）"
+    },
+    {
+      "playerSlugOrHandle": "Eagle",
+      "fromFranchise": "TEC",
+      "toFranchise": "PAI",
+      "seasonCode": "2021-S3",
+      "transferDate": "2021-07-17",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：官方超级杯特稿与竞价流水一致 221 万（挂牌 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "光",
+      "fromFranchise": "PAI",
+      "toFranchise": "DKG",
+      "seasonCode": "2021-S3",
+      "transferDate": "2021-07-17",
+      "feeCny": 670000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：竞价流水 67 万一轮成交（官方挂牌公示 60 万）"
+    },
+    {
+      "playerSlugOrHandle": "厨神逍遥",
+      "fromFranchise": "TC",
+      "toFranchise": "Q9",
+      "seasonCode": "2021-S3",
+      "transferDate": "2021-07-17",
+      "feeCny": 510000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：竞价流水 51 万一轮成交（官方挂牌公示 46 万）"
+    },
+    {
+      "playerSlugOrHandle": "QingBaoB",
+      "fromFranchise": "RSG",
+      "toFranchise": "DKG",
+      "seasonCode": "2021-S3",
+      "transferDate": "2021-07-15",
+      "feeCny": 400000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：官方 S3 挂牌公示表 40 万（最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "释怀",
+      "fromFranchise": "STE",
+      "toFranchise": "PAI",
+      "seasonCode": "2021-S3",
+      "transferDate": "2021-07-16",
+      "feeCny": 150000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：官方 S3 挂牌公示表 15 万（最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "舒寒",
+      "fromFranchise": "AG",
+      "toFranchise": "Q9",
+      "seasonCode": "2021-S4",
+      "transferDate": "2021-10-08",
+      "feeCny": 5730000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（2021 S4 标王）：PEL 官方公众号正文确认成交价 573 万（AG 挂牌 520 万）"
+    },
+    {
+      "playerSlugOrHandle": "XiYan",
+      "fromFranchise": "LGD",
+      "toFranchise": "Q9",
+      "seasonCode": "2021-S4",
+      "transferDate": "2021-10-08",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官方公众号与虎扑整理一致 111 万（挂牌 100 万）"
+    },
+    {
+      "playerSlugOrHandle": "Lolita",
+      "fromFranchise": "TC",
+      "toFranchise": "PAI",
+      "seasonCode": "2022-Spring",
+      "transferDate": "2022-01-26",
+      "feeCny": 1830000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官方公众号春季竞拍公告确认 183 万（六轮竞价 100→183 万）"
+    },
+    {
+      "playerSlugOrHandle": "纯杰",
+      "fromFranchise": "RSG",
+      "toFranchise": "VS",
+      "seasonCode": "2022-Spring",
+      "transferDate": "2022-01-25",
+      "feeCny": 16000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官方公众号与虎扑汇总一致 1.6 万（挂牌 0.1 万）"
+    },
+    {
+      "playerSlugOrHandle": "微笑",
+      "fromFranchise": "TEC",
+      "toFranchise": "PAI",
+      "seasonCode": "2022-Summer",
+      "transferDate": "2022-06-06",
+      "feeCny": 1360000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官博/新浪/虎扑三方一致 136 万（挂牌 90 万，四轮竞价）"
+    },
+    {
+      "playerSlugOrHandle": "神森森",
+      "fromFranchise": "TEC",
+      "toFranchise": "VS",
+      "seasonCode": "2022-Summer",
+      "transferDate": "2022-06-06",
+      "feeCny": 1330000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官博/新浪/虎扑三方一致 133 万（挂牌 120 万）"
+    },
+    {
+      "playerSlugOrHandle": "大泉",
+      "fromFranchise": "WBG",
+      "toFranchise": "重庆狼队",
+      "seasonCode": "2023-Spring",
+      "transferDate": "2023-01-12",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：新京报专稿/锐派/虎扑一致 221 万加盟狼队（挂牌 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "锁骨",
+      "fromFranchise": "JT",
+      "toFranchise": "PAI",
+      "seasonCode": "2023-Spring",
+      "transferDate": "2023-01-11",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官博/虎扑/锐派一致 34 万（挂牌 30 万）"
+    },
+    {
+      "playerSlugOrHandle": "秋离",
+      "fromFranchise": "AG",
+      "toFranchise": "PAI",
+      "seasonCode": "2023-Spring",
+      "transferDate": "2023-01-12",
+      "feeCny": 180000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：锐派竞拍结果稿与虎扑身价帖一致 18 万"
+    },
+    {
+      "playerSlugOrHandle": "77H",
+      "fromFranchise": "KONE",
+      "toFranchise": "重庆狼队",
+      "seasonCode": "2023-Summer",
+      "transferDate": "2023-05-21",
+      "feeCny": 3530000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方媒报一致：新快报/新京报等报道 2023 夏季转会期标王（成交价 353 万加盟狼队）"
+    },
+    {
+      "playerSlugOrHandle": "Z9",
+      "fromFranchise": "TEC",
+      "toFranchise": "VS",
+      "seasonCode": "2023-Summer",
+      "transferDate": "2023-05-21",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：竞价流水 111 万，与 TEC 卖出四人合计 279 万精准吻合"
+    },
+    {
+      "playerSlugOrHandle": "主泄",
+      "fromFranchise": "TEC",
+      "toFranchise": "VS",
+      "seasonCode": "2023-Summer",
+      "transferDate": "2023-05-21",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：竞价流水记作 ZXiaoWen（翟晓文）89 万，与 TEC 卖出合计 279 万吻合"
+    },
+    {
+      "playerSlugOrHandle": "ChengC",
+      "fromFranchise": "LGD",
+      "toFranchise": "AG",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-18",
+      "feeCny": 8810000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：新快报/西部网/人民电竞等报道 2024 春季转会期标王（881 万）"
+    },
+    {
+      "playerSlugOrHandle": "33Svan",
+      "fromFranchise": "4AM",
+      "toFranchise": "AG",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 4410000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：新快报/西部网/人民电竞等报道 2024 春成都 AG 以 441 万引入"
+    },
+    {
+      "playerSlugOrHandle": "枪神",
+      "fromFranchise": "AG",
+      "toFranchise": "PAI",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-18",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：新快报/中新网/西部网等报道 2024 春成都 AG 以 221 万转出至 PAI"
+    },
+    {
+      "playerSlugOrHandle": "Jimmy",
+      "fromFranchise": "NV",
+      "toFranchise": "重庆狼队",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：新京报/新浪电竞等报道 2024 春重庆狼队以 221 万拍下"
+    },
+    {
+      "playerSlugOrHandle": "Eagle",
+      "fromFranchise": "PAI",
+      "toFranchise": "AG",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-18",
+      "feeCny": 1990000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：新快报/西部网等报道 2024 春成都 AG 以 199 万引入"
+    },
+    {
+      "playerSlugOrHandle": "天",
+      "fromFranchise": "ST",
+      "toFranchise": "LGD",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-18",
+      "feeCny": 1810000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑28人汇总/竞价记录三轮竞价 181 万"
+    },
+    {
+      "playerSlugOrHandle": "顾居居",
+      "fromFranchise": "JT",
+      "toFranchise": "Tianba",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 1770000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：2024 春季转会期由 JT 回归天霸成交价 177 万"
+    },
+    {
+      "playerSlugOrHandle": "北斋",
+      "fromFranchise": "WBG",
+      "toFranchise": "TC",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录（挂牌 150 万→166 万）"
+    },
+    {
+      "playerSlugOrHandle": "FlowerC",
+      "fromFranchise": "TC",
+      "toFranchise": "RSG",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价流水均记 111 万"
+    },
+    {
+      "playerSlugOrHandle": "梦杨",
+      "fromFranchise": "TT",
+      "toFranchise": "NV",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：新浪电竞/竞价汇总报道 2024 春由 TT 转会至 NV（111 万）"
+    },
+    {
+      "playerSlugOrHandle": "任",
+      "fromFranchise": "Tianba",
+      "toFranchise": "重庆狼队",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑28人汇总/竞价记录一致 89 万"
+    },
+    {
+      "playerSlugOrHandle": "King",
+      "fromFranchise": "NV",
+      "toFranchise": "TT",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑28人汇总/微博竞价记录一致 89 万"
+    },
+    {
+      "playerSlugOrHandle": "Wyy",
+      "fromFranchise": "TC",
+      "toFranchise": "KONE",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总一致 89 万（挂牌 80 万）"
+    },
+    {
+      "playerSlugOrHandle": "北鸢",
+      "fromFranchise": "TC",
+      "toFranchise": "4AM",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 89 万"
+    },
+    {
+      "playerSlugOrHandle": "盒酱",
+      "fromFranchise": "RSG",
+      "toFranchise": "4AM",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表 56 万（与北鸢 89 万合计 145 万吻合；另有虎扑汇总记 62 万）"
+    },
+    {
+      "playerSlugOrHandle": "星尘",
+      "fromFranchise": "TT",
+      "toFranchise": "TC",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 50 万（挂牌 45 万）"
+    },
+    {
+      "playerSlugOrHandle": "Ydd (Liu Bo)",
+      "fromFranchise": "Tianba",
+      "toFranchise": "JT",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 390000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 39 万（挂牌 35 万）"
+    },
+    {
+      "playerSlugOrHandle": "676",
+      "fromFranchise": "TJB",
+      "toFranchise": "ACT",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 34 万（挂牌 30 万）"
+    },
+    {
+      "playerSlugOrHandle": "记得",
+      "fromFranchise": "重庆狼队",
+      "toFranchise": "JT",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-21",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 34 万"
+    },
+    {
+      "playerSlugOrHandle": "磊仔",
+      "fromFranchise": "TT",
+      "toFranchise": "TC",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 280000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 28 万（挂牌 25 万）"
+    },
+    {
+      "playerSlugOrHandle": "环",
+      "fromFranchise": "WBG",
+      "toFranchise": "JDG",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 170000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/豆瓣科普一致 17 万（挂牌 15 万）"
+    },
+    {
+      "playerSlugOrHandle": "与扬",
+      "fromFranchise": "STE",
+      "toFranchise": "WBG",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 170000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 17 万（挂牌 15 万）"
+    },
+    {
+      "playerSlugOrHandle": "遗",
+      "fromFranchise": "NV",
+      "toFranchise": "TT",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 120000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞/竞价流水记 12 万（另有虎扑汇总记 11 万）"
+    },
+    {
+      "playerSlugOrHandle": "夜行",
+      "fromFranchise": "ACT",
+      "toFranchise": "KONE",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 120000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/微博竞价记录一致 12 万"
+    },
+    {
+      "playerSlugOrHandle": "小七",
+      "fromFranchise": "TJB",
+      "toFranchise": "ACT",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 70000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 7 万（挂牌 6 万）"
+    },
+    {
+      "playerSlugOrHandle": "凌儿",
+      "fromFranchise": "AG",
+      "toFranchise": "TEC",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 70000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：新快报/中新网等报道 2024 春成都 AG 以 7 万转出至 TEC"
+    },
+    {
+      "playerSlugOrHandle": "浅唱",
+      "fromFranchise": "ACT",
+      "toFranchise": "JT",
+      "seasonCode": "2024-Spring",
+      "transferDate": "2024-01-19",
+      "feeCny": 60000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：人民电竞成交表/虎扑汇总/竞价记录一致 6 万（挂牌 5 万）"
+    },
+    {
+      "playerSlugOrHandle": "吒宝",
+      "fromFranchise": "KONE",
+      "toFranchise": "KSG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 7710000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示/虎扑复盘/B站汇总三方一致确认 2024 秋标王（771 万）"
+    },
+    {
+      "playerSlugOrHandle": "Paraboy",
+      "fromFranchise": "NV",
+      "toFranchise": "JDG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 7000000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方媒报一致（挂牌身价）：腾讯新闻等报道 2024 夏窗挂牌身价约 700 万（俱乐部未公示最终成交价）"
+    },
+    {
+      "playerSlugOrHandle": "ChengC",
+      "fromFranchise": "AG",
+      "toFranchise": "RW",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-23",
+      "feeCny": 6060000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（6/23 19:08 落槌）与转会汇总均记 606 万"
+    },
+    {
+      "playerSlugOrHandle": "苏楠",
+      "fromFranchise": "STE",
+      "toFranchise": "JDG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 3310000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/豆瓣 JDE 支出汇总一致 331 万"
+    },
+    {
+      "playerSlugOrHandle": "导师",
+      "fromFranchise": "WBG",
+      "toFranchise": "JDG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 3310000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/豆瓣 JDE 支出汇总一致 331 万"
+    },
+    {
+      "playerSlugOrHandle": "派大兴",
+      "fromFranchise": "STE",
+      "toFranchise": "TT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 2690000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示与逐轮日志一致 269 万（挂牌 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "咚咚",
+      "fromFranchise": "JDG",
+      "toFranchise": "4AM",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 2540000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志 254 万（挂牌 230 万，豆瓣标注为租借转会）"
+    },
+    {
+      "playerSlugOrHandle": "魏无羡",
+      "fromFranchise": "4AM",
+      "toFranchise": "AG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 2430000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（6/23 19:35）与竞拍公示一致 243 万"
+    },
+    {
+      "playerSlugOrHandle": "Eagle",
+      "fromFranchise": "AG",
+      "toFranchise": "TJB",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 2170000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍逐轮日志（六轮竞价 133→217 万落槌）"
+    },
+    {
+      "playerSlugOrHandle": "Ming",
+      "fromFranchise": "WBG",
+      "toFranchise": "JDG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 2020000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 150 万，竞拍日志/豆瓣一致 202 万"
+    },
+    {
+      "playerSlugOrHandle": "麋鹿",
+      "fromFranchise": "STE",
+      "toFranchise": "RW",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-23",
+      "feeCny": 2020000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 150 万，竞拍日志/豆瓣一致 202 万"
+    },
+    {
+      "playerSlugOrHandle": "沫竹",
+      "fromFranchise": "TEC",
+      "toFranchise": "4AM",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 166 万"
+    },
+    {
+      "playerSlugOrHandle": "OnlyS",
+      "fromFranchise": "TJB",
+      "toFranchise": "WBG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 166 万（挂牌 150 万）"
+    },
+    {
+      "playerSlugOrHandle": "盒酱",
+      "fromFranchise": "4AM",
+      "toFranchise": "TEC",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 166 万"
+    },
+    {
+      "playerSlugOrHandle": "小明 (Jiang Jinhao)",
+      "fromFranchise": "TT",
+      "toFranchise": "WBG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方公示挂牌 150 万、WBG 报价 166 万落槌"
+    },
+    {
+      "playerSlugOrHandle": "珊志",
+      "fromFranchise": "STE",
+      "toFranchise": "RW",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-23",
+      "feeCny": 1360000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 100 万，竞拍公示/豆瓣一致 136 万"
+    },
+    {
+      "playerSlugOrHandle": "神森森",
+      "fromFranchise": "VS",
+      "toFranchise": "TJB",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 121 万，竞拍公示/虎扑一致 134 万"
+    },
+    {
+      "playerSlugOrHandle": "97",
+      "fromFranchise": "TEC",
+      "toFranchise": "4AM",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1330000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 133 万"
+    },
+    {
+      "playerSlugOrHandle": "杰",
+      "fromFranchise": "STE",
+      "toFranchise": "WBG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 100 万，官方公示报价与日志一致 111 万"
+    },
+    {
+      "playerSlugOrHandle": "FlowerC",
+      "fromFranchise": "RSG",
+      "toFranchise": "TT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 111 万"
+    },
+    {
+      "playerSlugOrHandle": "Princess",
+      "fromFranchise": "AG",
+      "toFranchise": "VS",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 111 万"
+    },
+    {
+      "playerSlugOrHandle": "任",
+      "fromFranchise": "RW",
+      "toFranchise": "4AM",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 111 万"
+    },
+    {
+      "playerSlugOrHandle": "遗",
+      "fromFranchise": "TT",
+      "toFranchise": "TEC",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "竞拍日志（成交价）：PEL 竞拍日志（6/23 21:26）记录 111 万"
+    },
+    {
+      "playerSlugOrHandle": "北鸢",
+      "fromFranchise": "4AM",
+      "toFranchise": "TC",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 89 万"
+    },
+    {
+      "playerSlugOrHandle": "大泉",
+      "fromFranchise": "RW",
+      "toFranchise": "ST",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 89 万（挂牌 80 万）"
+    },
+    {
+      "playerSlugOrHandle": "86",
+      "fromFranchise": "JDG",
+      "toFranchise": "STE",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 89 万"
+    },
+    {
+      "playerSlugOrHandle": "Wyy",
+      "fromFranchise": "KONE",
+      "toFranchise": "4AM",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 890000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "竞拍日志（成交价）：PEL 竞拍日志（6/23 00:33）记录 89 万"
+    },
+    {
+      "playerSlugOrHandle": "主泄",
+      "fromFranchise": "VS",
+      "toFranchise": "AG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 870000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示与日志记作 ZXiaoWen（翟晓文）87 万"
+    },
+    {
+      "playerSlugOrHandle": "Alan",
+      "fromFranchise": "TC",
+      "toFranchise": "KONE",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 780000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 78 万"
+    },
+    {
+      "playerSlugOrHandle": "释怀",
+      "fromFranchise": "TC",
+      "toFranchise": "TT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 670000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 67 万"
+    },
+    {
+      "playerSlugOrHandle": "天宇",
+      "fromFranchise": "Tianba",
+      "toFranchise": "KONE",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 620000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（TEC 56 万→KONE 62 万落槌）"
+    },
+    {
+      "playerSlugOrHandle": "哲z",
+      "fromFranchise": "JT",
+      "toFranchise": "KONE",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 620000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 50 万，竞拍公示/日志一致 62 万"
+    },
+    {
+      "playerSlugOrHandle": "小帅",
+      "fromFranchise": "ACT",
+      "toFranchise": "VS",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（TJB 50 万→VS 56 万）"
+    },
+    {
+      "playerSlugOrHandle": "挽风",
+      "fromFranchise": "JDG",
+      "toFranchise": "AG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 56 万"
+    },
+    {
+      "playerSlugOrHandle": "星尘",
+      "fromFranchise": "TC",
+      "toFranchise": "ACT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "竞拍日志（成交价）：PEL 竞拍日志（6/22 23:39）记录 56 万"
+    },
+    {
+      "playerSlugOrHandle": "Tian (Huang Yi)",
+      "fromFranchise": "VS",
+      "toFranchise": "STE",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 410000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 41 万"
+    },
+    {
+      "playerSlugOrHandle": "自然灿",
+      "fromFranchise": "AG",
+      "toFranchise": "ACT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 34 万"
+    },
+    {
+      "playerSlugOrHandle": "676",
+      "fromFranchise": "ACT",
+      "toFranchise": "TJB",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与虎扑复盘一致 34 万"
+    },
+    {
+      "playerSlugOrHandle": "无痕",
+      "fromFranchise": "4AM",
+      "toFranchise": "ST",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 34 万"
+    },
+    {
+      "playerSlugOrHandle": "怪咖",
+      "fromFranchise": "TJB",
+      "toFranchise": "VS",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 30 万，竞拍公示/虎扑一致 34 万"
+    },
+    {
+      "playerSlugOrHandle": "环",
+      "fromFranchise": "JDG",
+      "toFranchise": "WBG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 280000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 28 万"
+    },
+    {
+      "playerSlugOrHandle": "15zy",
+      "fromFranchise": "AG",
+      "toFranchise": "ST",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 230000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 20 万，官方公示报价与日志一致 23 万"
+    },
+    {
+      "playerSlugOrHandle": "LoongSkr",
+      "fromFranchise": "NV",
+      "toFranchise": "VS",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 170000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方挂牌 15 万，官方公示报价与日志一致 17 万"
+    },
+    {
+      "playerSlugOrHandle": "秋离",
+      "fromFranchise": "KSG",
+      "toFranchise": "ACT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 120000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 12 万"
+    },
+    {
+      "playerSlugOrHandle": "枫栩",
+      "fromFranchise": "RW",
+      "toFranchise": "ACT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-25",
+      "feeCny": 120000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 12 万"
+    },
+    {
+      "playerSlugOrHandle": "Qc",
+      "fromFranchise": "NV",
+      "toFranchise": "JT",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 90000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 官方竞拍结果公示 9 万"
+    },
+    {
+      "playerSlugOrHandle": "与扬",
+      "fromFranchise": "WBG",
+      "toFranchise": "TC",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 80000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 8 万"
+    },
+    {
+      "playerSlugOrHandle": "小七",
+      "fromFranchise": "ACT",
+      "toFranchise": "JDG",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 70000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 7 万"
+    },
+    {
+      "playerSlugOrHandle": "TingSkr",
+      "fromFranchise": "TJB",
+      "toFranchise": "KONE",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 70000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 7 万"
+    },
+    {
+      "playerSlugOrHandle": "Pickfeet",
+      "fromFranchise": "RW",
+      "toFranchise": "ST",
+      "seasonCode": "2024-Fall",
+      "transferDate": "2024-06-24",
+      "feeCny": 60000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志与竞拍公示一致 6 万"
+    },
+    {
+      "playerSlugOrHandle": "98k",
+      "fromFranchise": "KONE",
+      "toFranchise": "VS",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 3310000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官微公布 2025 春季转会期双标王（331 万，与北陌并列）"
+    },
+    {
+      "playerSlugOrHandle": "北陌",
+      "fromFranchise": "ACT",
+      "toFranchise": "VS",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 3310000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官微公布 2025 春季转会期双标王（331 万，与 98k 并列）"
+    },
+    {
+      "playerSlugOrHandle": "77H",
+      "fromFranchise": "RW",
+      "toFranchise": "KSG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 2540000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 254 万"
+    },
+    {
+      "playerSlugOrHandle": "咚咚",
+      "fromFranchise": "4AM",
+      "toFranchise": "JDG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 2540000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/玩加/虎扑/豆瓣一致 254 万（挂牌 230 万）"
+    },
+    {
+      "playerSlugOrHandle": "任",
+      "fromFranchise": "4AM",
+      "toFranchise": "TEC",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/玩加/虎扑/豆瓣一致 221 万（挂牌 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "白小纯",
+      "fromFranchise": "Tianba",
+      "toFranchise": "WBG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 221 万（挂牌约 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "魏无羡",
+      "fromFranchise": "AG",
+      "toFranchise": "KBG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 2200000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（1/12 16:03）/虎扑名单一致 220 万"
+    },
+    {
+      "playerSlugOrHandle": "野猫",
+      "fromFranchise": "WBG",
+      "toFranchise": "Tianba",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1770000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 177 万（挂牌 160 万）"
+    },
+    {
+      "playerSlugOrHandle": "神森森",
+      "fromFranchise": "TJB",
+      "toFranchise": "KSG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 166 万（挂牌 150 万）"
+    },
+    {
+      "playerSlugOrHandle": "遗",
+      "fromFranchise": "TEC",
+      "toFranchise": "RW",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1520000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（TT 138 万→RW 152 万）/虎扑名单一致"
+    },
+    {
+      "playerSlugOrHandle": "Ming",
+      "fromFranchise": "JDG",
+      "toFranchise": "4AM",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1470000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（KSG 134 万→4AM 147 万）/虎扑名单一致"
+    },
+    {
+      "playerSlugOrHandle": "枫栩",
+      "fromFranchise": "ACT",
+      "toFranchise": "KSG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1330000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/玩加/虎扑一致 133 万（挂牌 120 万）"
+    },
+    {
+      "playerSlugOrHandle": "Eagle",
+      "fromFranchise": "TJB",
+      "toFranchise": "AG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1330000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/玩加/虎扑一致 133 万（挂牌 120 万）"
+    },
+    {
+      "playerSlugOrHandle": "枪神",
+      "fromFranchise": "KSG",
+      "toFranchise": "AG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1150000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 115 万（挂牌 104 万）"
+    },
+    {
+      "playerSlugOrHandle": "LoongSkr",
+      "fromFranchise": "VS",
+      "toFranchise": "ACT",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1130000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 113 万（挂牌 102 万）"
+    },
+    {
+      "playerSlugOrHandle": "梦杨",
+      "fromFranchise": "NV",
+      "toFranchise": "WBG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 111 万"
+    },
+    {
+      "playerSlugOrHandle": "大泉",
+      "fromFranchise": "ST",
+      "toFranchise": "NV",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示/虎扑名单 111 万（挂牌 100 万；竞价播报记 110 万）"
+    },
+    {
+      "playerSlugOrHandle": "OnlyS",
+      "fromFranchise": "WBG",
+      "toFranchise": "TJB",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 1010000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍逐轮日志（五轮竞价 60→101 万落槌）/虎扑一致"
+    },
+    {
+      "playerSlugOrHandle": "Alan",
+      "fromFranchise": "KONE",
+      "toFranchise": "KBG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-12",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 56 万"
+    },
+    {
+      "playerSlugOrHandle": "天宇",
+      "fromFranchise": "KONE",
+      "toFranchise": "TT",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "竞拍日志（成交价）：PEL 竞拍日志（1/12 01:16）记录 56 万"
+    },
+    {
+      "playerSlugOrHandle": "主泄",
+      "fromFranchise": "AG",
+      "toFranchise": "DRG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-14",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑记作 ZXiaoWen（翟晓文）56 万"
+    },
+    {
+      "playerSlugOrHandle": "小明 (Jiang Jinhao)",
+      "fromFranchise": "WBG",
+      "toFranchise": "DRG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-14",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（50 万→56 万）/虎扑名单一致"
+    },
+    {
+      "playerSlugOrHandle": "轻辰",
+      "fromFranchise": "4AM",
+      "toFranchise": "ST",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 56 万"
+    },
+    {
+      "playerSlugOrHandle": "挽风",
+      "fromFranchise": "AG",
+      "toFranchise": "KONE",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 56 万"
+    },
+    {
+      "playerSlugOrHandle": "97",
+      "fromFranchise": "4AM",
+      "toFranchise": "AG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 56 万"
+    },
+    {
+      "playerSlugOrHandle": "小帅",
+      "fromFranchise": "VS",
+      "toFranchise": "ACT",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 50 万"
+    },
+    {
+      "playerSlugOrHandle": "记得",
+      "fromFranchise": "JT",
+      "toFranchise": "ACT",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 450000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 45 万"
+    },
+    {
+      "playerSlugOrHandle": "自然灿",
+      "fromFranchise": "ACT",
+      "toFranchise": "AG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 420000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（34→38→42 万落槌）/虎扑一致"
+    },
+    {
+      "playerSlugOrHandle": "释怀",
+      "fromFranchise": "TT",
+      "toFranchise": "WBG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 34 万"
+    },
+    {
+      "playerSlugOrHandle": "Qc",
+      "fromFranchise": "JT",
+      "toFranchise": "TEC",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 340000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 34 万"
+    },
+    {
+      "playerSlugOrHandle": "星y",
+      "fromFranchise": "RW",
+      "toFranchise": "TT",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 260000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志（KBG 23 万→TT 26 万）/虎扑一致"
+    },
+    {
+      "playerSlugOrHandle": "Ydd (Liu Bo)",
+      "fromFranchise": "JT",
+      "toFranchise": "ST",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 230000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 23 万"
+    },
+    {
+      "playerSlugOrHandle": "环",
+      "fromFranchise": "WBG",
+      "toFranchise": "KBG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-03-31",
+      "feeCny": 250000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：PEL 官方挂牌名单公示 25 万（赛季中增补，最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "与扬",
+      "fromFranchise": "TC",
+      "toFranchise": "JDG",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 170000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 17 万（挂牌 15 万）"
+    },
+    {
+      "playerSlugOrHandle": "TingSkr",
+      "fromFranchise": "KONE",
+      "toFranchise": "TJB",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 90000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 9 万"
+    },
+    {
+      "playerSlugOrHandle": "浅唱",
+      "fromFranchise": "JT",
+      "toFranchise": "西安SR",
+      "seasonCode": "2025-Spring",
+      "transferDate": "2025-01-13",
+      "feeCny": 60000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍日志/虎扑名单一致 6 万（挂牌 4 万）"
+    },
+    {
+      "playerSlugOrHandle": "SuKi",
+      "fromFranchise": "TEC",
+      "toFranchise": "RW",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 4630000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 官博《标王诞生》专稿 463 万（挂牌 420 万；RW 927 万三人之一）"
+    },
+    {
+      "playerSlugOrHandle": "Order",
+      "fromFranchise": "NV",
+      "toFranchise": "WBG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 3860000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示/虎扑评分页一致 386 万（挂牌 350 万；WBG 891 万三人之一）"
+    },
+    {
+      "playerSlugOrHandle": "33Svan",
+      "fromFranchise": "AG",
+      "toFranchise": "TEC",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 3860000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示/虎扑评分页一致 386 万（挂牌 350 万）"
+    },
+    {
+      "playerSlugOrHandle": "北陌",
+      "fromFranchise": "VS",
+      "toFranchise": "ACT",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 3860000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：虎扑评分页与讨论记 386 万（挂牌 350 万×1.1+1；另有记录 317 万）"
+    },
+    {
+      "playerSlugOrHandle": "思婷",
+      "fromFranchise": "TC",
+      "toFranchise": "TT",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 3310000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 竞价公示/竞拍流水/虎扑一致 331 万（挂牌 300 万）"
+    },
+    {
+      "playerSlugOrHandle": "龙崽",
+      "fromFranchise": "TJB",
+      "toFranchise": "RW",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 3310000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 331 万（RW 927 万三人之一）"
+    },
+    {
+      "playerSlugOrHandle": "珊志",
+      "fromFranchise": "RW",
+      "toFranchise": "WBG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 3280000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 开赛稿 WBG 891 万三人（386+328+177）/虎扑一致 328 万"
+    },
+    {
+      "playerSlugOrHandle": "神森森",
+      "fromFranchise": "KSG",
+      "toFranchise": "DRG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 2430000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍流水一致 243 万（挂牌 220 万）"
+    },
+    {
+      "playerSlugOrHandle": "领域",
+      "fromFranchise": "Tianba",
+      "toFranchise": "AG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 221 万（挂牌 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "77H",
+      "fromFranchise": "KSG",
+      "toFranchise": "NV",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：竞拍流水/玩加/虎扑一致 221 万（挂牌 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "白小纯",
+      "fromFranchise": "WBG",
+      "toFranchise": "TEC",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 2210000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍流水/新浪/什么值得买一致 221 万（挂牌 200 万）"
+    },
+    {
+      "playerSlugOrHandle": "北鸢",
+      "fromFranchise": "TC",
+      "toFranchise": "KSG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1990000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 199 万（挂牌 180 万）"
+    },
+    {
+      "playerSlugOrHandle": "枫栩",
+      "fromFranchise": "KSG",
+      "toFranchise": "DRG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1990000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍流水一致 199 万（挂牌 180 万）"
+    },
+    {
+      "playerSlugOrHandle": "麋鹿",
+      "fromFranchise": "RW",
+      "toFranchise": "Tianba",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1880000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 188 万（挂牌 170 万）"
+    },
+    {
+      "playerSlugOrHandle": "盒酱",
+      "fromFranchise": "TEC",
+      "toFranchise": "WBG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1770000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 开赛稿 WBG 891 万三人（386+328+177）与挂牌 160 万吻合"
+    },
+    {
+      "playerSlugOrHandle": "Aching",
+      "fromFranchise": "4AM",
+      "toFranchise": "Tianba",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 166 万（挂牌 150 万）"
+    },
+    {
+      "playerSlugOrHandle": "OnlyS",
+      "fromFranchise": "TJB",
+      "toFranchise": "KBG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1660000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍流水一致 166 万（挂牌 150 万）"
+    },
+    {
+      "playerSlugOrHandle": "为歌",
+      "fromFranchise": "LGD",
+      "toFranchise": "TC",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（选秀成交价）：2025 夏季选秀大会官方成交价 150 万"
+    },
+    {
+      "playerSlugOrHandle": "Eagle",
+      "fromFranchise": "AG",
+      "toFranchise": "KONE",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：AG 挂牌公告 150 万（最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "磊仔",
+      "fromFranchise": "TC",
+      "toFranchise": "KSG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1440000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 144 万（挂牌 130 万）"
+    },
+    {
+      "playerSlugOrHandle": "狼影",
+      "fromFranchise": "TEC",
+      "toFranchise": "RW",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1330000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 133 万（RW 927 万三人之一）"
+    },
+    {
+      "playerSlugOrHandle": "野猫",
+      "fromFranchise": "Tianba",
+      "toFranchise": "TJB",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1330000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 133 万（挂牌 120 万）"
+    },
+    {
+      "playerSlugOrHandle": "路飞",
+      "fromFranchise": "WBG",
+      "toFranchise": "TEC",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1330000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 133 万（挂牌 120 万×1.1+1）"
+    },
+    {
+      "playerSlugOrHandle": "YZZ",
+      "fromFranchise": "LGD",
+      "toFranchise": "西安SR",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1250000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍流水一致 125 万（挂牌 113 万）"
+    },
+    {
+      "playerSlugOrHandle": "凌",
+      "fromFranchise": "JT",
+      "toFranchise": "VS",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1220000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：竞拍汇总 122 万（挂牌 110 万×1.1+1）"
+    },
+    {
+      "playerSlugOrHandle": "Wyy",
+      "fromFranchise": "4AM",
+      "toFranchise": "TC",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1200000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：4AM 挂牌公告 120 万（最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "Jimmy",
+      "fromFranchise": "RW",
+      "toFranchise": "TJB",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 111 万（挂牌 100 万）"
+    },
+    {
+      "playerSlugOrHandle": "676",
+      "fromFranchise": "TJB",
+      "toFranchise": "AG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 1110000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 111 万（挂牌 100 万）"
+    },
+    {
+      "playerSlugOrHandle": "梦杨",
+      "fromFranchise": "WBG",
+      "toFranchise": "STE",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 1000000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：WBG 挂牌公告 100 万（最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "仙崽",
+      "fromFranchise": "STE",
+      "toFranchise": "AG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 980000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 98 万（挂牌 80 万）"
+    },
+    {
+      "playerSlugOrHandle": "星y",
+      "fromFranchise": "TT",
+      "toFranchise": "TJB",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 690000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍流水三轮加价至 69 万（挂牌 50 万）"
+    },
+    {
+      "playerSlugOrHandle": "自然灿",
+      "fromFranchise": "AG",
+      "toFranchise": "STE",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 670000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "官方/多方一致（成交价）：PEL 6/14 公示最终成交价 67 万（挂牌 60 万）"
+    },
+    {
+      "playerSlugOrHandle": "Z9",
+      "fromFranchise": "DRG",
+      "toFranchise": "NV",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 670000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍汇总一致 67 万（挂牌 60 万）"
+    },
+    {
+      "playerSlugOrHandle": "遗",
+      "fromFranchise": "RW",
+      "toFranchise": "4AM",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 600000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：RW 挂牌公告 60 万（最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "小明 (Jiang Jinhao)",
+      "fromFranchise": "DRG",
+      "toFranchise": "JDG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示 56 万（挂牌 40 万）"
+    },
+    {
+      "playerSlugOrHandle": "思思",
+      "fromFranchise": "TJB",
+      "toFranchise": "DRG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 56 万"
+    },
+    {
+      "playerSlugOrHandle": "LoongSkr",
+      "fromFranchise": "ACT",
+      "toFranchise": "ST",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 56 万（挂牌 50 万）"
+    },
+    {
+      "playerSlugOrHandle": "97",
+      "fromFranchise": "AG",
+      "toFranchise": "4AM",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 560000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 56 万（挂牌 50 万）"
+    },
+    {
+      "playerSlugOrHandle": "野桃",
+      "fromFranchise": "4AM",
+      "toFranchise": "KBG",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍公示与挂牌一致 50 万"
+    },
+    {
+      "playerSlugOrHandle": "小帅",
+      "fromFranchise": "ACT",
+      "toFranchise": "TJB",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 50 万（挂牌 40 万）"
+    },
+    {
+      "playerSlugOrHandle": "芷田",
+      "fromFranchise": "DRG",
+      "toFranchise": "STE",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 450000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍流水一致 45 万（挂牌 40 万）"
+    },
+    {
+      "playerSlugOrHandle": "Tian (Huang Yi)",
+      "fromFranchise": "STE",
+      "toFranchise": "TC",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 400000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：STE 挂牌公告 40 万（最终成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "威",
+      "fromFranchise": "Tianba",
+      "toFranchise": "ST",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 230000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 23 万（挂牌 20 万）"
+    },
+    {
+      "playerSlugOrHandle": "阿清",
+      "fromFranchise": "VS",
+      "toFranchise": "ACT",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-15",
+      "feeCny": 170000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 17 万（挂牌 15 万）"
+    },
+    {
+      "playerSlugOrHandle": "环",
+      "fromFranchise": "KBG",
+      "toFranchise": "4AM",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 170000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 17 万（挂牌 15 万）"
+    },
+    {
+      "playerSlugOrHandle": "与扬",
+      "fromFranchise": "JDG",
+      "toFranchise": "Tianba",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 120000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：官方 6/14 报价/竞拍流水一致 12 万（挂牌 10 万）"
+    },
+    {
+      "playerSlugOrHandle": "欣阳",
+      "fromFranchise": "ACT",
+      "toFranchise": "TC",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 90000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 9 万（挂牌 10 万）"
+    },
+    {
+      "playerSlugOrHandle": "昊昊",
+      "fromFranchise": "STE",
+      "toFranchise": "ST",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 90000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 9 万（挂牌 8 万）"
+    },
+    {
+      "playerSlugOrHandle": "小林",
+      "fromFranchise": "AG",
+      "toFranchise": "ACT",
+      "seasonCode": "2025-Summer",
+      "transferDate": "2025-06-16",
+      "feeCny": 60000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（成交价）：PEL 竞拍汇总 6 万（挂牌 5 万）"
+    },
+    {
+      "playerSlugOrHandle": "花花",
+      "fromFranchise": "TJB",
+      "toFranchise": "AG",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-11",
+      "feeCny": 4000000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "多方一致（标王/约 400 万）：挂牌价 400 万，微博/虎扑/豆瓣三方一致报道 AG 约 400 万买断（官方未公布数字）"
+    },
+    {
+      "playerSlugOrHandle": "ChengC",
+      "fromFranchise": "RW",
+      "toFranchise": "HHG",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-12",
+      "feeCny": 4000000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：多方社区公示 RW·诚c 挂牌 400 万（2026 起官方不再公布成交价）"
+    },
+    {
+      "playerSlugOrHandle": "Jimmy",
+      "fromFranchise": "TJB",
+      "toFranchise": "Crab",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-11",
+      "feeCny": 1000000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：社区整理 TJB 挂牌底价表 100 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "任",
+      "fromFranchise": "TEC",
+      "toFranchise": "4AM",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-12",
+      "feeCny": 850000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：豆瓣挂牌整理表 85 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "野猫",
+      "fromFranchise": "TJB",
+      "toFranchise": "STE",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-11",
+      "feeCny": 800000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：社区整理 TJB 挂牌底价表 80 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "86",
+      "fromFranchise": "STE",
+      "toFranchise": "TJB",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-12",
+      "feeCny": 700000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：元宝/豆包双源挂牌表截图一致 70 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "LoongSkr",
+      "fromFranchise": "ST",
+      "toFranchise": "VS",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-11",
+      "feeCny": 580000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：玩加/新浪 ST 挂牌底价表一致 58 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "自然灿",
+      "fromFranchise": "STE",
+      "toFranchise": "TJB",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-12",
+      "feeCny": 500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：元宝/豆包双源挂牌表截图一致 50 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "小帅",
+      "fromFranchise": "TJB",
+      "toFranchise": "VS",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-11",
+      "feeCny": 350000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：社区整理 TJB 挂牌底价表 35 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "无痕",
+      "fromFranchise": "ST",
+      "toFranchise": "NV",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-12",
+      "feeCny": 300000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：玩加/新浪 ST 挂牌底价表一致 30 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "昊昊",
+      "fromFranchise": "ST",
+      "toFranchise": "STE",
+      "seasonCode": "2026-Spring",
+      "transferDate": "2026-01-12",
+      "feeCny": 50000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：玩加/新浪 ST 挂牌底价表一致 5 万（成交价未公开）"
+    },
+    {
+      "playerSlugOrHandle": "咚咚",
+      "fromFranchise": "JDG",
+      "toFranchise": "TEC",
+      "seasonCode": "2026-Summer",
+      "transferDate": "2026-05-17",
+      "feeCny": 1500000,
+      "feeSource": "community_reported",
+      "feeSourceNote": "仅公开挂牌价：豆瓣整理表记 JDG·咚咚挂牌价 150 万（2026 夏官方全程不公布成交价）"
+    }
+  ]
+}

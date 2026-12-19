@@ -37,7 +37,7 @@ export function TransferArenaClient() {
   const searchParams = useSearchParams();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<TimelineCanvasRenderer | null>(null);
-  const initialFocusAppliedRef = useRef(false);
+  const appliedSearchKeyRef = useRef<string | null>(null);
   const pendingFocusRef = useRef<{ kind: "player" | "franchise"; id: string } | null>(null);
   const hasFittedOnceRef = useRef(false);
 
@@ -77,6 +77,7 @@ export function TransferArenaClient() {
   const setActiveView = useCanvasStore((s) => s.setActiveView);
   const focusPlayer = useCanvasStore((s) => s.focusPlayer);
   const focusFranchise = useCanvasStore((s) => s.focusFranchise);
+  const setFocusedFranchise = useCanvasStore((s) => s.setFocusedFranchise);
   const selectTransfer = useCanvasStore((s) => s.selectTransfer);
   const clearFocus = useCanvasStore((s) => s.clearFocus);
   const clearTeammateFocus = useCanvasStore((s) => s.clearTeammateFocus);
@@ -108,7 +109,9 @@ export function TransferArenaClient() {
           return;
         }
         setErrorMessage(
-          err instanceof Error ? err.message : "加载转会谱系数据失败，请确认 Hono API 服务已启动",
+          err instanceof Error
+            ? err.message
+            : "加载人员流动谱系数据失败，请确认 Hono API 服务已启动",
         );
       } finally {
         setLoading(false);
@@ -313,39 +316,83 @@ export function TransferArenaClient() {
   }, [activeView, focusedPlayerId, focusedFranchiseId, selectedTransferId]);
 
   // 7. Apply URL deep-link query params (?view=teammates, ?focusPlayer=, ?focusTeam=)
+  const searchKey = searchParams.toString();
   useEffect(() => {
-    if (!graph || !layout || initialFocusAppliedRef.current) {
+    if (!graph || !layout || appliedSearchKeyRef.current === searchKey) {
       return;
     }
     const viewParam = searchParams.get("view");
     const focusPlayerParam = searchParams.get("focusPlayer");
     const focusTeamParam = searchParams.get("focusTeam");
 
-    if (viewParam === "teammates") {
-      initialFocusAppliedRef.current = true;
+    appliedSearchKeyRef.current = searchKey;
+
+    if (viewParam === "teammates" && !focusPlayerParam && !focusTeamParam) {
       setActiveView("teammates");
       return;
     }
 
     if (focusPlayerParam && playerById.has(focusPlayerParam)) {
-      initialFocusAppliedRef.current = true;
       focusPlayer(focusPlayerParam);
-      rendererRef.current?.focusPlayer(focusPlayerParam, false);
+      const hasVisibleEdge = layout.edges.some(
+        (edge) => edge.transfer.playerId === focusPlayerParam,
+      );
+      const needsDisableTopBid = !hasVisibleEdge && filterOnlyTopBid;
+      if (needsDisableTopBid) {
+        setFilterOnlyTopBid(false);
+      }
+      const needsTimelineMount = activeView !== "timeline" || !rendererRef.current;
+      if (needsTimelineMount || needsDisableTopBid) {
+        pendingFocusRef.current = { kind: "player", id: focusPlayerParam };
+        if (activeView !== "timeline") {
+          setActiveView("timeline");
+        }
+      } else {
+        rendererRef.current?.setHighlight({
+          focusedPlayerId: focusPlayerParam,
+          focusedFranchiseId: null,
+          selectedTransferId: null,
+        });
+        rendererRef.current?.focusPlayer(focusPlayerParam, false);
+      }
     } else if (focusTeamParam && franchiseById.has(focusTeamParam)) {
-      initialFocusAppliedRef.current = true;
-      focusFranchise(focusTeamParam);
-      rendererRef.current?.focusFranchise(focusTeamParam, false);
-    } else {
-      initialFocusAppliedRef.current = true;
+      // Use non-toggling setter so deep-linking back from `/teams/[id]` never toggles focus off
+      // when Zustand already holds the same `focusedFranchiseId`.
+      setFocusedFranchise(focusTeamParam);
+      const hasVisibleEdge = layout.edges.some(
+        (edge) => edge.fromFranchiseId === focusTeamParam || edge.toFranchiseId === focusTeamParam,
+      );
+      const needsDisableTopBid = !hasVisibleEdge && filterOnlyTopBid;
+      if (needsDisableTopBid) {
+        setFilterOnlyTopBid(false);
+      }
+      const needsTimelineMount = activeView !== "timeline" || !rendererRef.current;
+      if (needsTimelineMount || needsDisableTopBid) {
+        pendingFocusRef.current = { kind: "franchise", id: focusTeamParam };
+        if (activeView !== "timeline") {
+          setActiveView("timeline");
+        }
+      } else {
+        rendererRef.current?.setHighlight({
+          focusedPlayerId: null,
+          focusedFranchiseId: focusTeamParam,
+          selectedTransferId: null,
+        });
+        rendererRef.current?.focusFranchise(focusTeamParam, false);
+      }
     }
   }, [
     graph,
     layout,
+    searchKey,
     searchParams,
+    activeView,
+    filterOnlyTopBid,
     playerById,
     franchiseById,
     focusPlayer,
-    focusFranchise,
+    setFocusedFranchise,
+    setFilterOnlyTopBid,
     setActiveView,
   ]);
 
@@ -396,6 +443,18 @@ export function TransferArenaClient() {
       }
     },
     [activeView, focusFranchise, focusedFranchiseId, focusedPlayerId],
+  );
+
+  const handleSelectFranchiseFromCommand = useCallback(
+    (franchiseId: string) => {
+      if (activeView === "teammates") {
+        setTeammateFocusSignal({ kind: "franchise", id: franchiseId, nonce: Date.now() });
+        return;
+      }
+      setFocusedFranchise(franchiseId);
+      rendererRef.current?.focusFranchise(franchiseId, true);
+    },
+    [activeView, setFocusedFranchise],
   );
 
   const handleSwitchToTimelineFocusPlayer = useCallback(
@@ -543,7 +602,7 @@ export function TransferArenaClient() {
                   : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
               }`}
             >
-              时空转会轨道
+              时空流动轨道
             </button>
             <button
               type="button"
@@ -566,6 +625,7 @@ export function TransferArenaClient() {
               type="button"
               onClick={() => setFilterOnlyTopBid(!filterOnlyTopBid)}
               aria-pressed={filterOnlyTopBid}
+              title="仅筛选各官方赛季最高成交价或官方认证当期标王（含未公开具体金额的认证标王）"
               className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors ${
                 filterOnlyTopBid
                   ? "border-border-strong bg-surface-elevated text-ink"
@@ -589,7 +649,7 @@ export function TransferArenaClient() {
                   : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
               }`}
             >
-              {showStaffTransfers ? "已含教练/状态" : "仅看选手转会"}
+              {showStaffTransfers ? "已含赛训/状态" : "仅看选手流动"}
             </button>
 
             {laneOpt && (
@@ -620,7 +680,7 @@ export function TransferArenaClient() {
           {/* Layer 1: Full-viewport Canvas2D Transfer Graph */}
           <canvas
             ref={canvasRef}
-            aria-label="PEL 时空转会谱系画布"
+            aria-label="PEL 时空流动谱系画布"
             className="block h-full w-full touch-none"
           />
 
@@ -659,8 +719,8 @@ export function TransferArenaClient() {
             franchiseById={franchiseById}
           />
 
-          {/* Layer 5: Bottom-Left Collapsible Minimap, Zoom Capsule & Restrained Telemetry */}
-          <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col items-start gap-2">
+          {/* Layer 5: Bottom-Left Collapsible Minimap, Zoom Capsule & Restrained Telemetry (offset past 184px swimlane rail) */}
+          <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col items-start gap-1.5 sm:left-[196px]">
             {layout && (
               <ArenaMinimap
                 layout={layout}
@@ -676,43 +736,41 @@ export function TransferArenaClient() {
               />
             )}
 
-            <div className="flex items-center gap-2">
-              <div className="flex items-center border border-border-default bg-surface-elevated/95 font-mono text-xs shadow-xs backdrop-blur-xs">
-                <button
-                  type="button"
-                  onClick={() => rendererRef.current?.zoomBy(0.82)}
-                  aria-label="缩小画布"
-                  className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
-                >
-                  −
-                </button>
-                <span className="min-w-[52px] border-x border-border-subtle px-2 py-1.5 text-center font-semibold text-ink tabular-nums">
-                  {zoomPercent}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => rendererRef.current?.zoomBy(1.22)}
-                  aria-label="放大画布"
-                  className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onClick={() => rendererRef.current?.fitAll(true)}
-                  aria-label="重置视角"
-                  className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
-                >
-                  Fit
-                </button>
+            {frameMetrics && (
+              <div className="hidden border border-border-subtle bg-surface/90 px-2 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums lg:block">
+                {frameMetrics.visibleEdges}/{frameMetrics.totalEdges} EDGES · LOD{" "}
+                {frameMetrics.lodLevel} · {frameMetrics.frameTimeMs.toFixed(1)}ms
               </div>
+            )}
 
-              {frameMetrics && (
-                <div className="hidden border border-border-subtle bg-surface/85 px-2 py-1 font-mono text-[10px] text-ink-muted tabular-nums lg:block">
-                  {frameMetrics.visibleEdges}/{frameMetrics.totalEdges} EDGES · LOD{" "}
-                  {frameMetrics.lodLevel} · {frameMetrics.frameTimeMs.toFixed(1)}ms
-                </div>
-              )}
+            <div className="flex items-center border border-border-default bg-surface-elevated/95 font-mono text-xs shadow-xs backdrop-blur-xs">
+              <button
+                type="button"
+                onClick={() => rendererRef.current?.zoomBy(0.82)}
+                aria-label="缩小画布"
+                className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
+              >
+                −
+              </button>
+              <span className="min-w-[52px] border-x border-border-subtle px-2 py-1.5 text-center font-semibold text-ink tabular-nums">
+                {zoomPercent}%
+              </span>
+              <button
+                type="button"
+                onClick={() => rendererRef.current?.zoomBy(1.22)}
+                aria-label="放大画布"
+                className="cursor-pointer px-2.5 py-1.5 text-ink-secondary hover:bg-surface-muted hover:text-ink"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => rendererRef.current?.fitAll(true)}
+                aria-label="重置视角"
+                className="cursor-pointer border-l border-border-subtle px-2.5 py-1.5 font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink"
+              >
+                Fit
+              </button>
             </div>
           </div>
 
@@ -720,7 +778,7 @@ export function TransferArenaClient() {
           {loading && (
             <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-canvas/75">
               <div className="border border-border-default bg-surface-elevated px-5 py-3 font-mono text-xs font-medium text-ink">
-                正在载入 PEL 2021–2026 真实转会谱系数据...
+                正在载入 PEL 2021–2026 真实人员流动谱系数据...
               </div>
             </div>
           )}
@@ -754,7 +812,7 @@ export function TransferArenaClient() {
         open={isCommandOpen}
         onOpenChange={setCommandOpen}
         onSelectPlayer={handleFocusPlayer}
-        onSelectFranchise={handleFocusFranchise}
+        onSelectFranchise={handleSelectFranchiseFromCommand}
       />
     </main>
   );

@@ -7,6 +7,7 @@ function makeNode(id: string, franchiseId: string | null = "nv"): TeammateGraphN
     id,
     handle: id.toUpperCase(),
     realNameZh: null,
+    avatarUrl: null,
     aliases: [],
     currentFranchiseId: franchiseId,
     primaryFranchiseId: franchiseId,

@@ -1,11 +1,34 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { OfficialPelSeasonCode } from "@pel/shared";
 
 const API_ENDPOINT = "https://liquipedia.net/pubgmobile/api.php";
 const USER_AGENT = "PEL-Lineage-Research/0.1 (contact: dev@pel-lineage.local)";
 const MIN_REQUEST_INTERVAL_MS = 2500;
+const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_BATCH_SIZE = 10;
+const MAX_RETRY_ATTEMPTS = 3;
+
+export const OFFICIAL_PEL_TOURNAMENT_PAGES: ReadonlyArray<{
+  seasonCode: OfficialPelSeasonCode;
+  title: string;
+}> = [
+  { seasonCode: "2021-S1", title: "Peacekeeper Elite League/2021/Season 1" },
+  { seasonCode: "2021-S2", title: "Peacekeeper Elite League/2021/Season 2" },
+  { seasonCode: "2021-S3", title: "Peacekeeper Elite League/2021/Season 3" },
+  { seasonCode: "2021-S4", title: "Peacekeeper Elite League/2021/Season 4" },
+  { seasonCode: "2022-Spring", title: "Peacekeeper Elite League/2022/Spring" },
+  { seasonCode: "2022-Summer", title: "Peacekeeper Elite League/2022/Summer" },
+  { seasonCode: "2023-Spring", title: "Peacekeeper Elite League/2023/Spring" },
+  { seasonCode: "2023-Summer", title: "Peacekeeper Elite League/2023/Summer" },
+  { seasonCode: "2024-Spring", title: "Peacekeeper Elite League/2024/Spring" },
+  { seasonCode: "2024-Fall", title: "Peacekeeper Elite League/2024/Fall" },
+  { seasonCode: "2025-Spring", title: "Peacekeeper Elite League/2025/Spring" },
+  { seasonCode: "2025-Summer", title: "Peacekeeper Elite League/2025/Summer" },
+  { seasonCode: "2026-Spring", title: "Peacekeeper Elite League/2026/Spring" },
+  { seasonCode: "2026-Summer", title: "Peacekeeper Elite League/2026/Summer" },
+] as const;
 
 interface MediaWikiNormalized {
   from: string;
@@ -153,42 +176,56 @@ export class LiquipediaEtlClient {
       throw new Error(`Compliance violation: only action=query allowed, got ${params.action}`);
     }
 
-    const now = Date.now();
-    if (this.lastNetworkCallAt > 0) {
-      const waitMs = MIN_REQUEST_INTERVAL_MS - (now - this.lastNetworkCallAt);
-      if (waitMs > 0) {
-        await this.sleep(waitMs);
-      }
-    }
-
     const url = new URL(API_ENDPOINT);
     for (const [key, value] of Object.entries(params)) {
       url.searchParams.set(key, value);
     }
 
-    this.lastNetworkCallAt = Date.now();
-    this.networkRequestCount += 1;
+    for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt += 1) {
+      const now = Date.now();
+      if (this.lastNetworkCallAt > 0) {
+        const waitMs = MIN_REQUEST_INTERVAL_MS - (now - this.lastNetworkCallAt);
+        if (waitMs > 0) {
+          await this.sleep(waitMs);
+        }
+      }
 
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        "User-Agent": USER_AGENT,
-        "Accept-Encoding": "gzip",
-        Accept: "application/json",
-      },
-    });
+      this.lastNetworkCallAt = Date.now();
+      this.networkRequestCount += 1;
 
-    if (!response.ok) {
-      const preview = (await response.text()).slice(0, 300);
-      throw new Error(`Liquipedia HTTP ${response.status}: ${preview}`);
+      const response = await fetch(url, {
+        method: "GET",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        headers: {
+          "User-Agent": USER_AGENT,
+          "Accept-Encoding": "gzip",
+          Accept: "application/json",
+        },
+      });
+
+      if (response.status === 429 && attempt < MAX_RETRY_ATTEMPTS) {
+        const backoffMs = 5000 * attempt;
+        console.warn(
+          `[liquipedia] HTTP 429 rate-limited (attempt ${attempt}/${MAX_RETRY_ATTEMPTS}), backing off ${backoffMs}ms...`,
+        );
+        await this.sleep(backoffMs);
+        continue;
+      }
+
+      if (!response.ok) {
+        const preview = (await response.text()).slice(0, 300);
+        throw new Error(`Liquipedia HTTP ${response.status}: ${preview}`);
+      }
+
+      const data = (await response.json()) as MediaWikiRevisionsResponse;
+      if (data.error) {
+        throw new Error(`Liquipedia API error (${data.error.code}): ${data.error.info}`);
+      }
+
+      return data;
     }
 
-    const data = (await response.json()) as MediaWikiRevisionsResponse;
-    if (data.error) {
-      throw new Error(`Liquipedia API error (${data.error.code}): ${data.error.info}`);
-    }
-
-    return data;
+    throw new Error("Liquipedia request failed after max retries");
   }
 
   public async fetchPage(title: string): Promise<FetchedWikiPage> {
@@ -225,8 +262,20 @@ export class LiquipediaEtlClient {
       }
     }
 
+    const totalBatches = Math.ceil(misses.length / MAX_BATCH_SIZE);
+    if (misses.length > 0) {
+      console.log(
+        `[liquipedia] Cache hits=${titles.length - misses.length}/${titles.length}, fetching ${misses.length} misses in ${totalBatches} batch(es)...`,
+      );
+    }
+
     for (let i = 0; i < misses.length; i += MAX_BATCH_SIZE) {
       const chunk = misses.slice(i, i + MAX_BATCH_SIZE);
+      const batchIndex = Math.floor(i / MAX_BATCH_SIZE) + 1;
+      const batchStartedAt = Date.now();
+      console.log(
+        `[liquipedia]   batch ${batchIndex}/${totalBatches} (${chunk.length} pages: "${chunk[0]}" .. "${chunk[chunk.length - 1]}")...`,
+      );
       const data = await this.fetchMediaWikiQuery({
         action: "query",
         prop: "revisions",
@@ -237,6 +286,9 @@ export class LiquipediaEtlClient {
         format: "json",
         formatversion: "2",
       });
+      console.log(
+        `[liquipedia]   batch ${batchIndex}/${totalBatches} done in ${Date.now() - batchStartedAt}ms (totalNet=${this.networkRequestCount})`,
+      );
 
       const normalizedMap = new Map<string, string>();
       for (const norm of data.query?.normalized ?? []) {

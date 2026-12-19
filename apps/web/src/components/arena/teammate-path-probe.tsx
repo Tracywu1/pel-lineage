@@ -9,6 +9,7 @@ import {
   type TeammateGraphNode,
 } from "@pel/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
 
 interface TeammatePathProbeProps {
@@ -149,8 +150,13 @@ function PlayerPickerInput({
         <span className="shrink-0 font-mono text-[10px] font-bold tracking-wider text-ink-muted uppercase">
           {label}
         </span>
-        {selectedClub && !open && (
-          <TeamCrest src={selectedClub.logoUrl} alt={selectedClub.canonicalCode} size={14} />
+        {selectedPlayer && !open && (
+          <PlayerAvatar
+            src={selectedPlayer.avatarUrl}
+            handle={selectedPlayer.handle}
+            ringColor={selectedClub?.brandColor ?? PEL_TOKENS.color.inkSecondary}
+            size={18}
+          />
         )}
         <input
           id={id}
@@ -238,13 +244,12 @@ function PlayerPickerInput({
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
-                    {club ? (
-                      <TeamCrest src={club.logoUrl} alt={club.canonicalCode} size={16} />
-                    ) : (
-                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center bg-surface-muted font-mono text-[8px] font-bold text-ink-muted">
-                        PEL
-                      </span>
-                    )}
+                    <PlayerAvatar
+                      src={entry.node.avatarUrl}
+                      handle={entry.node.handle}
+                      ringColor={club?.brandColor ?? PEL_TOKENS.color.inkSecondary}
+                      size={20}
+                    />
                     <span className="truncate font-semibold">{entry.node.handle}</span>
                     {entry.node.realNameZh && (
                       <span className="truncate text-[10px] text-ink-muted">
@@ -417,7 +422,7 @@ export function TeammatePathProbe({
                                 className="flex flex-col gap-1 border border-border-subtle bg-surface-elevated p-2 text-xs"
                               >
                                 <div className="flex items-center justify-between gap-1">
-                                  <div className="flex min-w-0 items-center gap-1 font-semibold text-ink">
+                                  <div className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
                                     <span className="font-mono text-[10px] text-accent-marquee">
                                       #{stepIdx + 1}
                                     </span>
@@ -425,9 +430,20 @@ export function TeammatePathProbe({
                                       <button
                                         type="button"
                                         onClick={() => onFocusNode(fromPlayer.id)}
-                                        className="cursor-pointer truncate hover:underline"
+                                        className="inline-flex min-w-0 cursor-pointer items-center gap-1 hover:underline"
                                       >
-                                        {fromPlayer.handle}
+                                        <PlayerAvatar
+                                          src={fromPlayer.avatarUrl}
+                                          handle={fromPlayer.handle}
+                                          ringColor={
+                                            (fromPlayer.primaryFranchiseId
+                                              ? franchiseById.get(fromPlayer.primaryFranchiseId)
+                                                  ?.brandColor
+                                              : undefined) ?? PEL_TOKENS.color.accentMarquee
+                                          }
+                                          size={20}
+                                        />
+                                        <span className="truncate">{fromPlayer.handle}</span>
                                       </button>
                                     )}
                                     <span className="font-mono text-[10px] text-ink-subtle">↔</span>
@@ -435,9 +451,20 @@ export function TeammatePathProbe({
                                       <button
                                         type="button"
                                         onClick={() => onFocusNode(toPlayer.id)}
-                                        className="cursor-pointer truncate hover:underline"
+                                        className="inline-flex min-w-0 cursor-pointer items-center gap-1 hover:underline"
                                       >
-                                        {toPlayer.handle}
+                                        <PlayerAvatar
+                                          src={toPlayer.avatarUrl}
+                                          handle={toPlayer.handle}
+                                          ringColor={
+                                            (toPlayer.primaryFranchiseId
+                                              ? franchiseById.get(toPlayer.primaryFranchiseId)
+                                                  ?.brandColor
+                                              : undefined) ?? PEL_TOKENS.color.accentMarquee
+                                          }
+                                          size={20}
+                                        />
+                                        <span className="truncate">{toPlayer.handle}</span>
                                       </button>
                                     )}
                                   </div>

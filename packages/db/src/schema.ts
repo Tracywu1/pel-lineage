@@ -1,6 +1,7 @@
 import type {
   DatePrecision,
   DocType,
+  FeeSource,
   PersonRole,
   PlayerAliasType,
   PlayerStatus,
@@ -83,6 +84,7 @@ export const players = pgTable("players", {
   currentFranchiseId: text("current_franchise_id").references(() => franchises.id, {
     onDelete: "set null",
   }),
+  avatarUrl: text("avatar_url"),
 });
 
 /**
@@ -122,6 +124,8 @@ export const transfers = pgTable(
     toFranchiseId: text("to_franchise_id").references(() => franchises.id, {
       onDelete: "set null",
     }),
+    fromExternalTeam: text("from_external_team"),
+    toExternalTeam: text("to_external_team"),
     transferDate: date("transfer_date").notNull(),
     rawDateText: text("raw_date_text").notNull(),
     datePrecision: text("date_precision").$type<DatePrecision>().notNull().default("day"),
@@ -131,6 +135,8 @@ export const transfers = pgTable(
     roleFrom: text("role_from"),
     roleTo: text("role_to"),
     feeCny: integer("fee_cny"),
+    feeSource: text("fee_source").$type<FeeSource>().notNull().default("undisclosed"),
+    feeSourceNote: text("fee_source_note"),
     isTopBid: boolean("is_top_bid").notNull().default(false),
     sourceUrl: text("source_url"),
     sourcePage: text("source_page"),

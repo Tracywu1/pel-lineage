@@ -13,6 +13,7 @@ export {
   type FranchiseSummary,
   FranchiseSummarySchema,
   formatSeasonLabel,
+  formatTransferTypeLabel,
   type GraphFranchise,
   GraphFranchiseSchema,
   type GraphPlayer,
@@ -56,10 +57,23 @@ export {
   TransferGraphResponseSchema,
 } from "./api.js";
 export {
+  type ClubDisplayParts,
+  classifyNonCoreClub,
+  type NonCoreClubInfo,
+  type NonCoreClubTier,
+  splitClubDisplayParts,
+} from "./pel-clubs.js";
+export {
+  type CommunityFeeEntry,
+  CommunityFeeEntrySchema,
+  type CommunityFeesFile,
+  CommunityFeesFileSchema,
   type DatePrecision,
   DatePrecisionSchema,
   type DocType,
   DocTypeSchema,
+  type FeeSource,
+  FeeSourceSchema,
   type PersonRole,
   PersonRoleSchema,
   type PlayerAliasType,
@@ -71,4 +85,16 @@ export {
   type WindowType,
   WindowTypeSchema,
 } from "./schemas.js";
+export {
+  expandDateRangeToOfficialPelSeasons,
+  formatFeeCnyWan,
+  isOfficialPelSeasonCode,
+  LATEST_OFFICIAL_PEL_SEASON_END,
+  mapDateToOfficialPelSeason,
+  OFFICIAL_PEL_SEASON_BY_CODE,
+  OFFICIAL_PEL_SEASON_COUNT,
+  OFFICIAL_PEL_SEASONS,
+  type OfficialPelSeason,
+  type OfficialPelSeasonCode,
+} from "./seasons.js";
 export { PEL_TOKENS, type PelTokens } from "./tokens.js";

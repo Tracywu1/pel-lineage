@@ -5,6 +5,7 @@ node_modules/
 
 # Build & Cache outputs
 .next/
+.next-dev/
 dist/
 .turbo/
 *.tsbuildinfo
