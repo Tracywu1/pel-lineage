@@ -323,6 +323,25 @@ export function distanceToCubicBezier(
     prevT = t;
   }
 
+  // Optional 1-step Newton-Raphson refinement along curve tangent for sub-pixel accuracy
+  const tan = evaluateCubicBezierTangent(curve, bestT);
+  const tanLenSq = tan.x * tan.x + tan.y * tan.y;
+  if (tanLenSq > 1e-6) {
+    const pt = evaluateCubicBezier(curve, bestT);
+    const deltaT = ((worldX - pt.x) * tan.x + (worldY - pt.y) * tan.y) / tanLenSq;
+    const refinedT = Math.max(tStart, Math.min(tEnd, bestT + deltaT));
+    const refinedPt = evaluateCubicBezier(curve, refinedT);
+    const rdx = worldX - refinedPt.x;
+    const rdy = worldY - refinedPt.y;
+    const refinedDistSq = rdx * rdx + rdy * rdy;
+    if (refinedDistSq < minDistSq) {
+      minDistSq = refinedDistSq;
+      bestT = refinedT;
+      bestX = refinedPt.x;
+      bestY = refinedPt.y;
+    }
+  }
+
   return {
     distance: Math.sqrt(minDistSq),
     distanceSq: minDistSq,

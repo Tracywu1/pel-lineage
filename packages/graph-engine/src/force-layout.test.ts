@@ -166,4 +166,42 @@ describe("ForceSimulation deterministic physics engine", () => {
     expect(sim.isSettled()).toBe(false);
     expect(sim.getAlpha()).toBeGreaterThanOrEqual(0.5);
   });
+
+  it("supports packed buffer construction, center anchor, bounds, and small-graph pairwise path", () => {
+    const nodes: ForceSimulationNodeInput[] = [
+      { id: "hub", clusterId: "c0", degree: 10, isCenterAnchor: true },
+      { id: "a", clusterId: "c0", degree: 2 },
+      { id: "b", clusterId: null, degree: 1 },
+      { id: "c", clusterId: "c1", degree: 3 },
+    ];
+    const edges: ForceSimulationEdgeInput[] = [
+      { source: "hub", target: "a", weight: 4 },
+      { source: "hub", target: "b", weight: 1 },
+      { source: "a", target: "c", weight: 2 },
+    ];
+
+    const sim = new ForceSimulation(nodes, edges, { centerNodeId: "hub" });
+    expect(sim.getNodeIndex("hub")).toBe(0);
+    expect(sim.getNodeIndex("missing")).toBe(-1);
+    expect(sim.getNodeRadius(0)).toBeGreaterThanOrEqual(28);
+    expect(sim.getNodeRadius(-1)).toBe(6);
+    expect(sim.getNodePosition(-1)).toBeNull();
+
+    sim.tick(40);
+    const hubPos = sim.getNodePosition(0);
+    expect(hubPos).not.toBeNull();
+    if (hubPos) {
+      expect(Math.hypot(hubPos.x, hubPos.y)).toBeLessThan(80);
+    }
+
+    const bounds = sim.getBounds(20);
+    expect(bounds.maxX).toBeGreaterThan(bounds.minX);
+    expect(bounds.maxY).toBeGreaterThan(bounds.minY);
+
+    // Empty / single-node trivial simulation
+    const emptySim = new ForceSimulation([], []);
+    expect(emptySim.isSettled()).toBe(true);
+    expect(emptySim.tick(5)).toBe(0);
+    expect(emptySim.getBounds()).toEqual({ minX: -200, minY: -200, maxX: 200, maxY: 200 });
+  });
 });

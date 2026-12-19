@@ -40,7 +40,21 @@ export {
   type ForceSimulationEdgeInput,
   type ForceSimulationNodeInput,
   type ForceSimulationOptions,
+  hashStringDeterministic,
+  type PackedForceGraphBuffers,
+  packForceGraphBuffers,
 } from "./force-layout.js";
+export {
+  buildDoubleBufferedInitPayload,
+  createForceWorkerHandler,
+  DoubleBufferSwapper,
+  type DoubleBufferSwapStats,
+  type ForceWorkerControllerOptions,
+  type ForceWorkerHandlerStats,
+  type ForceWorkerInMessage,
+  type ForceWorkerOutMessage,
+  type ForceWorkerScopeLike,
+} from "./force-worker-protocol.js";
 export {
   type AdjacencyNeighbor,
   buildUndirectedAdjacency,
@@ -85,6 +99,24 @@ export {
   type SpriteCacheStats,
   type SpriteSurface,
 } from "./sprite-cache.js";
+export {
+  createSeededRng,
+  generateSyntheticForceGraph,
+  generateSyntheticTimelineGraph,
+  type SyntheticForceEdgeMeta,
+  type SyntheticForceGraphOptions,
+  type SyntheticForceNodeMeta,
+  type SyntheticTimelineColumnMeta,
+  type SyntheticTimelineEdgeMeta,
+  type SyntheticTimelineGraphOptions,
+  type SyntheticTimelineLaneMeta,
+} from "./synthetic.js";
+export {
+  buildTimelineLayout,
+  computeLaneCenterY,
+  hitTestTimelineEdge,
+  projectLaneOverlays,
+} from "./timeline-layout.js";
 export {
   type Canvas2DContextLike,
   type ForceClusterWatermarkStyle,

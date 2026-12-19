@@ -83,4 +83,30 @@ describe("barycenter lane optimization & crossing counter", () => {
     expect(result.reductionCount).toBe(0);
     expect(result.reductionPercent).toBe(0);
   });
+
+  it("runs fast adjacent-swap refinement for > 32 lanes and ignores degenerate edges", () => {
+    const lanes = Array.from({ length: 36 }, (_, i) => `L${i}`);
+    const edges: CrossingEdgeInput[] = [
+      { fromLaneId: null, toLaneId: "L1", columnIndex: 0 },
+      { fromLaneId: "L2", toLaneId: "L2", columnIndex: 0 },
+    ];
+    for (let i = 0; i < 18; i += 1) {
+      edges.push({
+        fromLaneId: `L${i}`,
+        toLaneId: `L${35 - i}`,
+        columnIndex: i % 3,
+        weight: 1 + (i % 3),
+      });
+      edges.push({
+        fromLaneId: `L${i}`,
+        toLaneId: `L${(i + 18) % 36}`,
+        columnIndex: (i + 1) % 3,
+      });
+    }
+
+    const result = optimizeLaneOrder(lanes, edges, { maxIterations: 12, enableRefinement: true });
+    expect(result.originalCrossings).toBeGreaterThan(0);
+    expect(result.optimizedCrossings).toBeLessThanOrEqual(result.originalCrossings);
+    expect(new Set(result.optimizedOrder).size).toBe(36);
+  });
 });
