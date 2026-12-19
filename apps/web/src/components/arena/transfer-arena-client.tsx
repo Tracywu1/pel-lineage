@@ -26,6 +26,7 @@ import { EntityCommandBar } from "./entity-command-bar";
 import { FocusDetailCard } from "./focus-detail-card";
 import { TeamSwimlaneRail } from "./team-swimlane-rail";
 import { TeammateArenaView } from "./teammate-arena-view";
+import { TimelineFilterPopovers } from "./timeline-filter-popovers";
 import { TransferHoverTooltip } from "./transfer-hover-tooltip";
 
 interface HoverState {
@@ -40,6 +41,7 @@ export function TransferArenaClient() {
   const appliedSearchKeyRef = useRef<string | null>(null);
   const pendingFocusRef = useRef<{ kind: "player" | "franchise"; id: string } | null>(null);
   const hasFittedOnceRef = useRef(false);
+  const lastFilterSignatureRef = useRef<string | null>(null);
 
   // Cached transfer graph dataset
   const [graph, setGraph] = useState<TransferGraphResponse | null>(null);
@@ -66,11 +68,16 @@ export function TransferArenaClient() {
   const activeView = useCanvasStore((s) => s.activeView);
   const focusedPlayerId = useCanvasStore((s) => s.focusedPlayerId);
   const focusedFranchiseId = useCanvasStore((s) => s.focusedFranchiseId);
+  const clubFocusDirection = useCanvasStore((s) => s.clubFocusDirection);
+  const collapseToFocusedLanes = useCanvasStore((s) => s.collapseToFocusedLanes);
   const selectedTransferId = useCanvasStore((s) => s.selectedTransferId);
   const camera = useCanvasStore((s) => s.camera);
   const filterOnlyTopBid = useCanvasStore((s) => s.filterOnlyTopBid);
   const showStaffTransfers = useCanvasStore((s) => s.showStaffTransfers);
   const optimizeLaneOrder = useCanvasStore((s) => s.optimizeLaneOrder);
+  const selectedSeasonCodes = useCanvasStore((s) => s.selectedSeasonCodes);
+  const selectedFranchiseIds = useCanvasStore((s) => s.selectedFranchiseIds);
+  const clubFilterMode = useCanvasStore((s) => s.clubFilterMode);
   const minimapCollapsed = useCanvasStore((s) => s.minimapCollapsed);
   const isCommandOpen = useCanvasStore((s) => s.isCommandOpen);
 
@@ -78,6 +85,8 @@ export function TransferArenaClient() {
   const focusPlayer = useCanvasStore((s) => s.focusPlayer);
   const focusFranchise = useCanvasStore((s) => s.focusFranchise);
   const setFocusedFranchise = useCanvasStore((s) => s.setFocusedFranchise);
+  const setClubFocusDirection = useCanvasStore((s) => s.setClubFocusDirection);
+  const setCollapseToFocusedLanes = useCanvasStore((s) => s.setCollapseToFocusedLanes);
   const selectTransfer = useCanvasStore((s) => s.selectTransfer);
   const clearFocus = useCanvasStore((s) => s.clearFocus);
   const clearTeammateFocus = useCanvasStore((s) => s.clearTeammateFocus);
@@ -85,6 +94,13 @@ export function TransferArenaClient() {
   const setFilterOnlyTopBid = useCanvasStore((s) => s.setFilterOnlyTopBid);
   const setShowStaffTransfers = useCanvasStore((s) => s.setShowStaffTransfers);
   const setOptimizeLaneOrder = useCanvasStore((s) => s.setOptimizeLaneOrder);
+  const toggleSeasonFilter = useCanvasStore((s) => s.toggleSeasonFilter);
+  const soloSeasonFilter = useCanvasStore((s) => s.soloSeasonFilter);
+  const clearSeasonFilter = useCanvasStore((s) => s.clearSeasonFilter);
+  const toggleFranchiseFilter = useCanvasStore((s) => s.toggleFranchiseFilter);
+  const setClubFilterMode = useCanvasStore((s) => s.setClubFilterMode);
+  const clearFranchiseFilter = useCanvasStore((s) => s.clearFranchiseFilter);
+  const resetTimelineFilters = useCanvasStore((s) => s.resetTimelineFilters);
   const setMinimapCollapsed = useCanvasStore((s) => s.setMinimapCollapsed);
   const setCommandOpen = useCanvasStore((s) => s.setCommandOpen);
 
@@ -155,20 +171,7 @@ export function TransferArenaClient() {
     return () => controller.abort();
   }, [activeView, teammateGraph]);
 
-  // 2. Build deterministic spatiotemporal layout (with Barycenter reordering & same-window spreading)
-  const layout = useMemo(() => {
-    if (!graph) {
-      return null;
-    }
-    return buildTimelineLayout(graph, {
-      filterOnlyTopBid,
-      showStaffTransfers,
-      optimizeLaneOrder,
-      minYear: 2021,
-    });
-  }, [graph, filterOnlyTopBid, showStaffTransfers, optimizeLaneOrder]);
-
-  // 3. Fast lookup maps
+  // 2. Fast lookup maps & player-focus related lanes (needed before layout for lane-collapse)
   const franchiseById = useMemo(() => {
     const map = new Map<string, GraphFranchise>();
     if (!graph) {
@@ -201,6 +204,106 @@ export function TransferArenaClient() {
     }
     return map;
   }, [graph]);
+
+  const focusedPlayer = focusedPlayerId ? (playerById.get(focusedPlayerId) ?? null) : null;
+  const focusedFranchise = focusedFranchiseId
+    ? (franchiseById.get(focusedFranchiseId) ?? null)
+    : null;
+  const selectedTransfer =
+    selectedTransferId !== null ? (transferById.get(selectedTransferId) ?? null) : null;
+
+  const playerTransfers = useMemo(() => {
+    if (!focusedPlayerId || !graph) {
+      return [];
+    }
+    return graph.transfers
+      .filter((tr) => tr.playerId === focusedPlayerId)
+      .sort((a, b) => {
+        const cmp = b.transferDate.localeCompare(a.transferDate);
+        return cmp !== 0 ? cmp : b.id - a.id;
+      });
+  }, [focusedPlayerId, graph]);
+
+  const playerRelatedFranchiseIds = useMemo(() => {
+    const set = new Set<string>();
+    if (selectedTransfer) {
+      if (selectedTransfer.fromFranchiseId) {
+        set.add(selectedTransfer.fromFranchiseId);
+      }
+      if (selectedTransfer.toFranchiseId) {
+        set.add(selectedTransfer.toFranchiseId);
+      }
+    }
+    if (focusedPlayerId) {
+      for (const tr of playerTransfers) {
+        if (tr.fromFranchiseId) {
+          set.add(tr.fromFranchiseId);
+        }
+        if (tr.toFranchiseId) {
+          set.add(tr.toFranchiseId);
+        }
+      }
+      if (focusedPlayer?.currentFranchiseId) {
+        set.add(focusedPlayer.currentFranchiseId);
+      }
+    }
+    return set;
+  }, [selectedTransfer, focusedPlayerId, playerTransfers, focusedPlayer]);
+
+  const collapsedVisibleFranchiseIds = useMemo(() => {
+    if (!collapseToFocusedLanes || !focusedPlayerId || playerRelatedFranchiseIds.size === 0) {
+      return undefined;
+    }
+    return [...playerRelatedFranchiseIds];
+  }, [collapseToFocusedLanes, focusedPlayerId, playerRelatedFranchiseIds]);
+
+  const selectedFilterFranchiseIdSet = useMemo(
+    () => new Set(selectedFranchiseIds),
+    [selectedFranchiseIds],
+  );
+
+  // 3. Build deterministic spatiotemporal layout (with season/club filters, Barycenter & spreading)
+  const layout = useMemo(() => {
+    if (!graph) {
+      return null;
+    }
+    return buildTimelineLayout(graph, {
+      filterOnlyTopBid,
+      showStaffTransfers,
+      optimizeLaneOrder,
+      seasonCodes: selectedSeasonCodes,
+      franchiseIds: selectedFranchiseIds,
+      clubFilterMode,
+      visibleFranchiseIds: collapsedVisibleFranchiseIds,
+      minYear: 2021,
+    });
+  }, [
+    graph,
+    filterOnlyTopBid,
+    showStaffTransfers,
+    optimizeLaneOrder,
+    selectedSeasonCodes,
+    selectedFranchiseIds,
+    clubFilterMode,
+    collapsedVisibleFranchiseIds,
+  ]);
+
+  const filterSignature = useMemo(
+    () =>
+      [
+        selectedSeasonCodes.join(","),
+        selectedFranchiseIds.join(","),
+        clubFilterMode,
+        collapseToFocusedLanes ? (focusedPlayerId ?? "") : "",
+      ].join("|"),
+    [
+      selectedSeasonCodes,
+      selectedFranchiseIds,
+      clubFilterMode,
+      collapseToFocusedLanes,
+      focusedPlayerId,
+    ],
+  );
 
   // 4. Mount Canvas2D TimelineCanvasRenderer only while timeline view is active
   const handleSelectTransferFromCanvas = useCallback(
@@ -240,6 +343,7 @@ export function TransferArenaClient() {
       },
       onSelectTransfer: handleSelectTransferFromCanvas,
       onHoverTransfer: handleHoverTransferFromCanvas,
+      onClickSeason: soloSeasonFilter,
       onSelectBackground: () => {
         clearFocus();
       },
@@ -273,10 +377,11 @@ export function TransferArenaClient() {
     setCamera,
     handleSelectTransferFromCanvas,
     handleHoverTransferFromCanvas,
+    soloSeasonFilter,
     clearFocus,
   ]);
 
-  // 5. Push layout updates to timeline renderer & handle initial fit or pending focus
+  // 5. Push layout updates to timeline renderer & handle initial fit, filter auto-fit, or pending focus
   useEffect(() => {
     if (activeView !== "timeline") {
       return;
@@ -286,9 +391,13 @@ export function TransferArenaClient() {
       return;
     }
 
-    const shouldAutoFit = !hasFittedOnceRef.current;
-    renderer.setLayout(layout, shouldAutoFit);
-    if (shouldAutoFit) {
+    const shouldInitialFit = !hasFittedOnceRef.current;
+    const filterChanged =
+      lastFilterSignatureRef.current !== null && lastFilterSignatureRef.current !== filterSignature;
+    lastFilterSignatureRef.current = filterSignature;
+
+    renderer.setLayout(layout, shouldInitialFit);
+    if (shouldInitialFit) {
       hasFittedOnceRef.current = true;
     }
 
@@ -300,20 +409,35 @@ export function TransferArenaClient() {
       } else {
         renderer.focusFranchise(target.id, true);
       }
+      return;
     }
-  }, [activeView, layout]);
 
-  // 6. Sync highlight state to Timeline Canvas2D renderer
+    if (filterChanged && !shouldInitialFit) {
+      renderer.fitAll(true);
+    }
+  }, [activeView, layout, filterSignature]);
+
+  // 6. Sync highlight state to Timeline Canvas2D renderer & clear stale hover tooltips on focus change
   useEffect(() => {
     if (activeView !== "timeline") {
       return;
     }
+    setHoverState((prev) => (prev.edge ? { edge: null, screenPos: null } : prev));
     rendererRef.current?.setHighlight({
       focusedPlayerId,
       focusedFranchiseId,
+      clubFocusDirection,
       selectedTransferId,
+      selectedSeasonCodes,
     });
-  }, [activeView, focusedPlayerId, focusedFranchiseId, selectedTransferId]);
+  }, [
+    activeView,
+    focusedPlayerId,
+    focusedFranchiseId,
+    clubFocusDirection,
+    selectedTransferId,
+    selectedSeasonCodes,
+  ]);
 
   // 7. Apply URL deep-link query params (?view=teammates, ?focusPlayer=, ?focusTeam=)
   const searchKey = searchParams.toString();
@@ -420,14 +544,29 @@ export function TransferArenaClient() {
       }
       focusPlayer(playerId);
       const hasVisibleEdge = layout?.edges.some((edge) => edge.transfer.playerId === playerId);
-      if (!hasVisibleEdge && filterOnlyTopBid) {
+      const hasScopeFilters = selectedSeasonCodes.length > 0 || selectedFranchiseIds.length > 0;
+      if (!hasVisibleEdge && (filterOnlyTopBid || hasScopeFilters)) {
         pendingFocusRef.current = { kind: "player", id: playerId };
-        setFilterOnlyTopBid(false);
+        if (filterOnlyTopBid) {
+          setFilterOnlyTopBid(false);
+        }
+        if (hasScopeFilters) {
+          resetTimelineFilters();
+        }
         return;
       }
       rendererRef.current?.focusPlayer(playerId, true);
     },
-    [activeView, focusPlayer, layout, filterOnlyTopBid, setFilterOnlyTopBid],
+    [
+      activeView,
+      focusPlayer,
+      layout,
+      filterOnlyTopBid,
+      selectedSeasonCodes.length,
+      selectedFranchiseIds.length,
+      setFilterOnlyTopBid,
+      resetTimelineFilters,
+    ],
   );
 
   const handleFocusFranchise = useCallback(
@@ -452,9 +591,15 @@ export function TransferArenaClient() {
         return;
       }
       setFocusedFranchise(franchiseId);
+      const laneVisible = layout?.laneById.has(franchiseId) ?? false;
+      if (!laneVisible && selectedFranchiseIds.length > 0) {
+        pendingFocusRef.current = { kind: "franchise", id: franchiseId };
+        clearFranchiseFilter();
+        return;
+      }
       rendererRef.current?.focusFranchise(franchiseId, true);
     },
-    [activeView, setFocusedFranchise],
+    [activeView, setFocusedFranchise, layout, selectedFranchiseIds.length, clearFranchiseFilter],
   );
 
   const handleSwitchToTimelineFocusPlayer = useCallback(
@@ -463,10 +608,21 @@ export function TransferArenaClient() {
       if (filterOnlyTopBid) {
         setFilterOnlyTopBid(false);
       }
+      if (selectedSeasonCodes.length > 0 || selectedFranchiseIds.length > 0) {
+        resetTimelineFilters();
+      }
       pendingFocusRef.current = { kind: "player", id: playerId };
       setActiveView("timeline");
     },
-    [focusPlayer, filterOnlyTopBid, setFilterOnlyTopBid, setActiveView],
+    [
+      focusPlayer,
+      filterOnlyTopBid,
+      selectedSeasonCodes.length,
+      selectedFranchiseIds.length,
+      setFilterOnlyTopBid,
+      resetTimelineFilters,
+      setActiveView,
+    ],
   );
 
   const handleNavigateFromMinimap = useCallback((nextCamera: CameraState, animated: boolean) => {
@@ -477,52 +633,36 @@ export function TransferArenaClient() {
   const hasActiveFocus =
     focusedPlayerId !== null || focusedFranchiseId !== null || selectedTransferId !== null;
 
-  const focusedPlayer = focusedPlayerId ? (playerById.get(focusedPlayerId) ?? null) : null;
-  const focusedFranchise = focusedFranchiseId
-    ? (franchiseById.get(focusedFranchiseId) ?? null)
-    : null;
-  const selectedTransfer =
-    selectedTransferId !== null ? (transferById.get(selectedTransferId) ?? null) : null;
-
-  const playerTransfers = useMemo(() => {
-    if (!focusedPlayerId || !graph) {
-      return [];
-    }
-    return graph.transfers
-      .filter((tr) => tr.playerId === focusedPlayerId)
-      .sort((a, b) => {
-        const cmp = b.transferDate.localeCompare(a.transferDate);
-        return cmp !== 0 ? cmp : b.id - a.id;
-      });
-  }, [focusedPlayerId, graph]);
-
   const relatedFranchiseIds = useMemo(() => {
-    const set = new Set<string>();
-    if (selectedTransfer) {
-      if (selectedTransfer.fromFranchiseId) {
-        set.add(selectedTransfer.fromFranchiseId);
-      }
-      if (selectedTransfer.toFranchiseId) {
-        set.add(selectedTransfer.toFranchiseId);
-      }
-    }
-    if (focusedPlayerId) {
-      for (const tr of playerTransfers) {
-        if (tr.fromFranchiseId) {
-          set.add(tr.fromFranchiseId);
-        }
-        if (tr.toFranchiseId) {
-          set.add(tr.toFranchiseId);
-        }
-      }
-      if (focusedPlayer?.currentFranchiseId) {
-        set.add(focusedPlayer.currentFranchiseId);
-      }
-    } else if (focusedFranchiseId) {
+    const set = new Set<string>(playerRelatedFranchiseIds);
+    if (!focusedPlayerId && focusedFranchiseId) {
       set.add(focusedFranchiseId);
     }
     return set;
-  }, [selectedTransfer, focusedPlayerId, playerTransfers, focusedPlayer, focusedFranchiseId]);
+  }, [playerRelatedFranchiseIds, focusedPlayerId, focusedFranchiseId]);
+
+  const clubVisibleEdgeCounts = useMemo(() => {
+    if (!focusedFranchiseId || !layout) {
+      return { all: 0, in: 0, out: 0 };
+    }
+    let all = 0;
+    let incoming = 0;
+    let outgoing = 0;
+    for (const edge of layout.edges) {
+      const isFrom = edge.fromFranchiseId === focusedFranchiseId;
+      const isTo = edge.toFranchiseId === focusedFranchiseId;
+      if (isFrom || isTo) {
+        all += 1;
+        if (isTo) {
+          incoming += 1;
+        }
+        if (isFrom) {
+          outgoing += 1;
+        }
+      }
+    }
+    return { all, in: incoming, out: outgoing };
+  }, [focusedFranchiseId, layout]);
 
   const franchiseStats = useMemo(() => {
     if (!focusedFranchiseId || !graph) {
@@ -637,6 +777,22 @@ export function TransferArenaClient() {
 
         {activeView === "timeline" && (
           <div className="pointer-events-auto hidden items-center gap-1.5 sm:flex">
+            {graph && (
+              <TimelineFilterPopovers
+                seasons={graph.seasons}
+                franchises={graph.franchises}
+                selectedSeasonCodes={selectedSeasonCodes}
+                selectedFranchiseIds={selectedFranchiseIds}
+                clubFilterMode={clubFilterMode}
+                onToggleSeason={toggleSeasonFilter}
+                onClearSeasons={clearSeasonFilter}
+                onToggleFranchise={toggleFranchiseFilter}
+                onSetClubFilterMode={setClubFilterMode}
+                onClearFranchises={clearFranchiseFilter}
+                onResetAll={resetTimelineFilters}
+              />
+            )}
+
             <button
               type="button"
               onClick={() => setFilterOnlyTopBid(!filterOnlyTopBid)}
@@ -707,6 +863,7 @@ export function TransferArenaClient() {
               camera={camera}
               hasActiveFocus={hasActiveFocus}
               relatedFranchiseIds={relatedFranchiseIds}
+              selectedFilterFranchiseIds={selectedFilterFranchiseIdSet}
               focusedFranchiseId={focusedFranchiseId}
               onFocusFranchise={handleFocusFranchise}
             />
@@ -718,12 +875,18 @@ export function TransferArenaClient() {
             focusedFranchise={focusedFranchise}
             selectedTransfer={selectedTransfer}
             playerTransfers={playerTransfers}
+            playerRelatedLaneCount={playerRelatedFranchiseIds.size}
+            collapseToFocusedLanes={collapseToFocusedLanes}
+            onToggleCollapseLanes={() => setCollapseToFocusedLanes(!collapseToFocusedLanes)}
             franchiseById={franchiseById}
             franchiseTransferCount={franchiseStats.transfers}
             franchiseTopBidCount={franchiseStats.topBids}
             franchiseTopBidInCount={franchiseStats.topBidIn}
             franchiseTopBidOutCount={franchiseStats.topBidOut}
             franchiseChampionshipCount={franchiseStats.championships}
+            clubFocusDirection={clubFocusDirection}
+            clubVisibleEdgeCounts={clubVisibleEdgeCounts}
+            onChangeClubFocusDirection={setClubFocusDirection}
             onSelectTransfer={selectTransfer}
             onClearFocus={clearFocus}
           />

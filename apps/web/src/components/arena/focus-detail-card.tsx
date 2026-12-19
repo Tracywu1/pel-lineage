@@ -1,5 +1,6 @@
 "use client";
 
+import type { ClubFocusDirection } from "@pel/graph-engine";
 import {
   formatSeasonLabel,
   type GraphFranchise,
@@ -28,12 +29,18 @@ interface FocusDetailCardProps {
   focusedFranchise: GraphFranchise | null;
   selectedTransfer: GraphTransfer | null;
   playerTransfers: readonly GraphTransfer[];
+  playerRelatedLaneCount: number;
+  collapseToFocusedLanes: boolean;
+  onToggleCollapseLanes: () => void;
   franchiseById: ReadonlyMap<string, GraphFranchise>;
   franchiseTransferCount: number;
   franchiseTopBidCount: number;
   franchiseTopBidInCount: number;
   franchiseTopBidOutCount: number;
   franchiseChampionshipCount: number;
+  clubFocusDirection: ClubFocusDirection;
+  clubVisibleEdgeCounts: { all: number; in: number; out: number };
+  onChangeClubFocusDirection: (direction: ClubFocusDirection) => void;
   onSelectTransfer: (transferId: number, playerId: string) => void;
   onClearFocus: () => void;
 }
@@ -48,12 +55,18 @@ export function FocusDetailCard({
   focusedFranchise,
   selectedTransfer,
   playerTransfers,
+  playerRelatedLaneCount,
+  collapseToFocusedLanes,
+  onToggleCollapseLanes,
   franchiseById,
   franchiseTransferCount,
   franchiseTopBidCount,
   franchiseTopBidInCount,
   franchiseTopBidOutCount,
   franchiseChampionshipCount,
+  clubFocusDirection,
+  clubVisibleEdgeCounts,
+  onChangeClubFocusDirection,
   onSelectTransfer,
   onClearFocus,
 }: FocusDetailCardProps) {
@@ -412,6 +425,28 @@ export function FocusDetailCard({
                   </div>
                 )}
 
+                {playerRelatedLaneCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={onToggleCollapseLanes}
+                    aria-pressed={collapseToFocusedLanes}
+                    className={`flex w-full cursor-pointer items-center justify-between border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                      collapseToFocusedLanes
+                        ? "border-border-strong bg-ink text-surface"
+                        : "border-border-default bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
+                    }`}
+                  >
+                    <span>
+                      {collapseToFocusedLanes
+                        ? `已收拢关联泳道（${playerRelatedLaneCount} 队）`
+                        : `收拢关联泳道（仅看 ${playerRelatedLaneCount} 队）`}
+                    </span>
+                    <span className="text-[10px] opacity-80">
+                      {collapseToFocusedLanes ? "恢复" : "收拢"}
+                    </span>
+                  </button>
+                )}
+
                 <div className="flex items-center gap-2 pt-0.5">
                   <Link
                     href={`/players/${focusedPlayer.id}`}
@@ -492,6 +527,58 @@ export function FocusDetailCard({
                     <div className="text-sm font-bold text-ink tabular-nums">
                       {franchiseChampionshipCount}
                     </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-3 gap-1 font-mono text-[11px]">
+                    {(
+                      [
+                        { key: "all", label: "全部", count: clubVisibleEdgeCounts.all },
+                        { key: "in", label: "仅转入", count: clubVisibleEdgeCounts.in },
+                        { key: "out", label: "仅转出", count: clubVisibleEdgeCounts.out },
+                      ] as const
+                    ).map((item) => {
+                      const active = clubFocusDirection === item.key;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => onChangeClubFocusDirection(item.key)}
+                          aria-pressed={active}
+                          className={`cursor-pointer border px-1.5 py-1 text-center font-semibold transition-colors tabular-nums ${
+                            active
+                              ? "border-border-strong bg-ink text-surface"
+                              : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
+                          }`}
+                        >
+                          {item.label} {item.count}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between font-mono text-[10px] text-ink-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-0.5 w-4"
+                        style={{ backgroundColor: PEL_TOKENS.color.edgeActive }}
+                      />
+                      <span>实线转入</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-0 w-4 border-t-2 border-dashed"
+                        style={{ borderColor: PEL_TOKENS.color.inkMuted }}
+                      />
+                      <span>虚线转出</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-0.5 w-3"
+                        style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
+                      />
+                      <span>标王</span>
+                    </span>
                   </div>
                 </div>
 

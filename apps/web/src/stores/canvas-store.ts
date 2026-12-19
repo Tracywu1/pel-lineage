@@ -1,4 +1,4 @@
-import type { CameraState } from "@pel/graph-engine";
+import type { CameraState, ClubFilterMode, ClubFocusDirection } from "@pel/graph-engine";
 import { create } from "zustand";
 
 export type ArenaViewMode = "timeline" | "teammates";
@@ -7,11 +7,16 @@ export interface CanvasStoreState {
   activeView: ArenaViewMode;
   focusedPlayerId: string | null;
   focusedFranchiseId: string | null;
+  clubFocusDirection: ClubFocusDirection;
+  collapseToFocusedLanes: boolean;
   selectedTransferId: number | null;
   camera: CameraState;
   filterOnlyTopBid: boolean;
   showStaffTransfers: boolean;
   optimizeLaneOrder: boolean;
+  selectedSeasonCodes: string[];
+  selectedFranchiseIds: string[];
+  clubFilterMode: ClubFilterMode;
   minimapCollapsed: boolean;
   isCommandOpen: boolean;
 
@@ -26,12 +31,21 @@ export interface CanvasStoreState {
   focusPlayer: (playerId: string) => void;
   focusFranchise: (franchiseId: string) => void;
   setFocusedFranchise: (franchiseId: string) => void;
+  setClubFocusDirection: (direction: ClubFocusDirection) => void;
+  setCollapseToFocusedLanes: (value: boolean) => void;
   selectTransfer: (transferId: number, playerId: string) => void;
   clearFocus: () => void;
   setCamera: (camera: CameraState) => void;
   setFilterOnlyTopBid: (value: boolean) => void;
   setShowStaffTransfers: (value: boolean) => void;
   setOptimizeLaneOrder: (value: boolean) => void;
+  toggleSeasonFilter: (seasonCode: string) => void;
+  soloSeasonFilter: (seasonCode: string) => void;
+  clearSeasonFilter: () => void;
+  toggleFranchiseFilter: (franchiseId: string) => void;
+  setClubFilterMode: (mode: ClubFilterMode) => void;
+  clearFranchiseFilter: () => void;
+  resetTimelineFilters: () => void;
   setMinimapCollapsed: (value: boolean) => void;
   setCommandOpen: (open: boolean) => void;
 
@@ -49,11 +63,16 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
   activeView: "timeline",
   focusedPlayerId: null,
   focusedFranchiseId: null,
+  clubFocusDirection: "all",
+  collapseToFocusedLanes: false,
   selectedTransferId: null,
   camera: { x: 0, y: 0, zoom: 1 },
   filterOnlyTopBid: false,
   showStaffTransfers: false,
   optimizeLaneOrder: true,
+  selectedSeasonCodes: [],
+  selectedFranchiseIds: [],
+  clubFilterMode: "involving",
   minimapCollapsed: true,
   isCommandOpen: false,
 
@@ -69,6 +88,7 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
     set({
       focusedPlayerId: playerId,
       focusedFranchiseId: null,
+      clubFocusDirection: "all",
       selectedTransferId: null,
     }),
 
@@ -78,12 +98,16 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
         return {
           focusedPlayerId: null,
           focusedFranchiseId: null,
+          clubFocusDirection: "all",
+          collapseToFocusedLanes: false,
           selectedTransferId: null,
         };
       }
       return {
         focusedPlayerId: null,
         focusedFranchiseId: franchiseId,
+        clubFocusDirection: "all",
+        collapseToFocusedLanes: false,
         selectedTransferId: null,
       };
     }),
@@ -92,20 +116,29 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
     set({
       focusedPlayerId: null,
       focusedFranchiseId: franchiseId,
+      clubFocusDirection: "all",
+      collapseToFocusedLanes: false,
       selectedTransferId: null,
     }),
+
+  setClubFocusDirection: (clubFocusDirection) => set({ clubFocusDirection }),
+
+  setCollapseToFocusedLanes: (collapseToFocusedLanes) => set({ collapseToFocusedLanes }),
 
   selectTransfer: (transferId, playerId) =>
     set({
       selectedTransferId: transferId,
       focusedPlayerId: playerId,
       focusedFranchiseId: null,
+      clubFocusDirection: "all",
     }),
 
   clearFocus: () =>
     set({
       focusedPlayerId: null,
       focusedFranchiseId: null,
+      clubFocusDirection: "all",
+      collapseToFocusedLanes: false,
       selectedTransferId: null,
     }),
 
@@ -116,6 +149,53 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
   setShowStaffTransfers: (showStaffTransfers) => set({ showStaffTransfers }),
 
   setOptimizeLaneOrder: (optimizeLaneOrder) => set({ optimizeLaneOrder }),
+
+  toggleSeasonFilter: (seasonCode) =>
+    set((state) => {
+      const exists = state.selectedSeasonCodes.includes(seasonCode);
+      const next = exists
+        ? state.selectedSeasonCodes.filter((code) => code !== seasonCode)
+        : [...state.selectedSeasonCodes, seasonCode];
+      return { selectedSeasonCodes: next };
+    }),
+
+  soloSeasonFilter: (seasonCode) =>
+    set((state) => {
+      if (state.selectedSeasonCodes.length === 1 && state.selectedSeasonCodes[0] === seasonCode) {
+        return { selectedSeasonCodes: [] };
+      }
+      return { selectedSeasonCodes: [seasonCode] };
+    }),
+
+  clearSeasonFilter: () => set({ selectedSeasonCodes: [] }),
+
+  toggleFranchiseFilter: (franchiseId) =>
+    set((state) => {
+      const exists = state.selectedFranchiseIds.includes(franchiseId);
+      const next = exists
+        ? state.selectedFranchiseIds.filter((id) => id !== franchiseId)
+        : [...state.selectedFranchiseIds, franchiseId];
+      return {
+        selectedFranchiseIds: next,
+        clubFilterMode: next.length < 2 ? "involving" : state.clubFilterMode,
+      };
+    }),
+
+  setClubFilterMode: (clubFilterMode) => set({ clubFilterMode }),
+
+  clearFranchiseFilter: () =>
+    set({
+      selectedFranchiseIds: [],
+      clubFilterMode: "involving",
+    }),
+
+  resetTimelineFilters: () =>
+    set({
+      selectedSeasonCodes: [],
+      selectedFranchiseIds: [],
+      clubFilterMode: "involving",
+      collapseToFocusedLanes: false,
+    }),
 
   setMinimapCollapsed: (minimapCollapsed) => set({ minimapCollapsed }),
 

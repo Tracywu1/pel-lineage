@@ -17,6 +17,7 @@ export {
   adaptiveBezierSamples,
   type BezierDistanceResult,
   buildSpreadTransferCurve,
+  type ClubFocusDirection,
   type CubicBezierCurve,
   computeCubicBezierBounds,
   distanceSquaredToCubicBezier,
@@ -51,6 +52,7 @@ export {
 } from "./force-layout.js";
 export {
   buildTimelineLayout,
+  type ClubFilterMode,
   computeLaneCenterY,
   hitTestLayoutEdge,
   LANE_GAP,

@@ -1,10 +1,16 @@
-import { formatFeeCnyWan, PEL_TOKENS } from "@pel/shared";
-import { evaluateCubicBezier, evaluateCubicBezierTangent, hitTestEdge } from "./bezier.js";
+import { formatFeeCnyWan, formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
+import {
+  type ClubFocusDirection,
+  evaluateCubicBezier,
+  evaluateCubicBezierTangent,
+  hitTestEdge,
+} from "./bezier.js";
 import { Camera2D, type CameraState, type Point2D, type WorldBounds } from "./camera.js";
 import {
   LANE_HEADER_WIDTH,
   RULER_HEIGHT,
   type TimelineLayoutResult,
+  type TimelineSeasonLayout,
   type TimelineTransferEdgeLayout,
 } from "./layout.js";
 import {
@@ -49,8 +55,11 @@ export interface FrameMetrics {
 export interface TimelineHighlightState {
   focusedPlayerId: string | null;
   focusedFranchiseId: string | null;
+  clubFocusDirection?: ClubFocusDirection;
   selectedTransferId: number | null;
   hoveredTransferId: number | null;
+  hoveredSeasonCode?: string | null;
+  selectedSeasonCodes?: readonly string[];
 }
 
 export interface TimelineRendererOptions {
@@ -59,6 +68,7 @@ export interface TimelineRendererOptions {
   onCameraChange?: (state: CameraState) => void;
   onSelectTransfer?: (edge: TimelineTransferEdgeLayout) => void;
   onHoverTransfer?: (edge: TimelineTransferEdgeLayout | null, screenPos: Point2D | null) => void;
+  onClickSeason?: (seasonCode: string) => void;
   onSelectBackground?: () => void;
   onFrameMetrics?: (metrics: FrameMetrics) => void;
 }
@@ -138,14 +148,40 @@ function estimateLabelWidth(text: string, ctx?: Canvas2DContextLike): number {
   return Math.ceil(units * 6.5) + 12;
 }
 
-function buildEdgeLabelText(edge: TimelineTransferEdgeLayout): string {
-  const handle = edge.player?.currentHandle ?? edge.transfer.playerId;
+function buildEdgeLabelText(
+  edge: TimelineTransferEdgeLayout,
+  options?: { playerFocusMode?: boolean },
+): string {
   const fee = formatCanvasFee(edge.transfer.feeCny);
+  const sourceSuffix = edge.transfer.feeSource === "community_reported" ? " 媒报" : "";
+
+  if (options?.playerFocusMode) {
+    const seasonLabel = formatSeasonLabel(edge.transfer.seasonCode);
+    if (fee) {
+      return `${seasonLabel} · ${fee}${sourceSuffix}`;
+    }
+    return edge.transfer.isTopBid ? `${seasonLabel} · 标王` : seasonLabel;
+  }
+
+  const handle = edge.player?.currentHandle ?? edge.transfer.playerId;
   if (!fee) {
     return edge.transfer.isTopBid ? `${handle} · 标王` : handle;
   }
-  const sourceSuffix = edge.transfer.feeSource === "community_reported" ? " 媒报" : "";
   return `${handle} ${fee}${sourceSuffix}`;
+}
+
+function isEdgeInClubFocus(
+  edge: TimelineTransferEdgeLayout,
+  franchiseId: string,
+  direction: ClubFocusDirection,
+): boolean {
+  if (direction === "in") {
+    return edge.toFranchiseId === franchiseId;
+  }
+  if (direction === "out") {
+    return edge.fromFranchiseId === franchiseId;
+  }
+  return edge.fromFranchiseId === franchiseId || edge.toFranchiseId === franchiseId;
 }
 
 function isEdgeFocusedOrHovered(
@@ -153,23 +189,26 @@ function isEdgeFocusedOrHovered(
   highlight: TimelineHighlightState,
   hoveredPlayerId: string | null,
 ): boolean {
+  if (highlight.focusedPlayerId !== null) {
+    return (
+      edge.transfer.playerId === highlight.focusedPlayerId ||
+      (highlight.selectedTransferId !== null && edge.transfer.id === highlight.selectedTransferId)
+    );
+  }
+  if (highlight.focusedFranchiseId !== null) {
+    return isEdgeInClubFocus(
+      edge,
+      highlight.focusedFranchiseId,
+      highlight.clubFocusDirection ?? "all",
+    );
+  }
   if (highlight.selectedTransferId !== null && edge.transfer.id === highlight.selectedTransferId) {
     return true;
   }
   if (highlight.hoveredTransferId !== null && edge.transfer.id === highlight.hoveredTransferId) {
     return true;
   }
-  if (highlight.focusedPlayerId !== null && edge.transfer.playerId === highlight.focusedPlayerId) {
-    return true;
-  }
   if (hoveredPlayerId !== null && edge.transfer.playerId === hoveredPlayerId) {
-    return true;
-  }
-  if (
-    highlight.focusedFranchiseId !== null &&
-    (edge.fromFranchiseId === highlight.focusedFranchiseId ||
-      edge.toFranchiseId === highlight.focusedFranchiseId)
-  ) {
     return true;
   }
   return false;
@@ -237,10 +276,16 @@ export function buildAndResolveEdgeLabels(
     }
 
     const isSelected = highlight.selectedTransferId === edge.transfer.id;
-    const isHovered = highlight.hoveredTransferId === edge.transfer.id;
     const isFocusedPlayer =
       highlight.focusedPlayerId !== null && edge.transfer.playerId === highlight.focusedPlayerId;
-    const isHoveredPlayer = hoveredPlayerId !== null && edge.transfer.playerId === hoveredPlayerId;
+    const isInFocusedClub =
+      highlight.focusedFranchiseId !== null &&
+      isEdgeInClubFocus(edge, highlight.focusedFranchiseId, highlight.clubFocusDirection ?? "all");
+    const isHovered =
+      highlight.hoveredTransferId === edge.transfer.id &&
+      (!hasFocus || isFocusedPlayer || isInFocusedClub);
+    const isHoveredPlayer =
+      !hasFocus && hoveredPlayerId !== null && edge.transfer.playerId === hoveredPlayerId;
     const isActive = isSelected || isHovered || isFocusedPlayer || isHoveredPlayer;
     const isTopBid = edge.transfer.isTopBid;
 
@@ -271,7 +316,7 @@ export function buildAndResolveEdgeLabels(
       continue;
     }
 
-    const text = buildEdgeLabelText(edge);
+    const text = buildEdgeLabelText(edge, { playerFocusMode: isFocusedPlayer });
     const width = estimateLabelWidth(text, ctx);
 
     // Deterministic priority: Selected/Hovered > Focused Player > Top-Bid Marquee > Fee-disclosed / Recent > Standard
@@ -353,6 +398,7 @@ function strokeBezierEdge(
   drawArrow: boolean,
   invZoom: number,
   emphasized: boolean,
+  lineDash?: number[],
 ): void {
   const { x0, y0, cx1, cy1, cx2, cy2, x1, y1 } = edge.curve;
 
@@ -361,7 +407,13 @@ function strokeBezierEdge(
   ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;
+  if (lineDash && lineDash.length > 0) {
+    ctx.setLineDash(lineDash);
+  }
   ctx.stroke();
+  if (lineDash && lineDash.length > 0) {
+    ctx.setLineDash([]);
+  }
 
   if (drawArrow) {
     drawDirectionArrowhead(ctx, edge, color, invZoom, emphasized);
@@ -513,17 +565,16 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
   if (layout) {
     totalEdges = layout.edges.length;
 
-    // Resolve hovered player ID for full-career hover highlighting
-    let hoveredPlayerId: string | null = null;
-    if (highlight.hoveredTransferId !== null) {
-      const hoveredEdge = layout.edges.find((e) => e.transfer.id === highlight.hoveredTransferId);
-      hoveredPlayerId = hoveredEdge?.transfer.playerId ?? null;
-    }
-
+    // Resolve hovered player ID for full-career hover highlighting (only when unfocused)
     const hasFocus =
       highlight.focusedPlayerId !== null ||
       highlight.focusedFranchiseId !== null ||
       highlight.selectedTransferId !== null;
+    let hoveredPlayerId: string | null = null;
+    if (!hasFocus && highlight.hoveredTransferId !== null) {
+      const hoveredEdge = layout.edges.find((e) => e.transfer.id === highlight.hoveredTransferId);
+      hoveredPlayerId = hoveredEdge?.transfer.playerId ?? null;
+    }
     const hasVisualHighlight = hasFocus || hoveredPlayerId !== null;
 
     // Clip main graph viewport below top ruler
@@ -531,6 +582,19 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
     ctx.beginPath();
     ctx.rect(0, RULER_HEIGHT, viewportWidth, Math.max(0, viewportHeight - RULER_HEIGHT));
     ctx.clip();
+
+    // 1b. Subtle cool-gray vertical highlight band when hovering a season column in the top ruler
+    if (highlight.hoveredSeasonCode) {
+      const hoveredSeason = layout.seasonByCode.get(highlight.hoveredSeasonCode);
+      if (hoveredSeason) {
+        const colLeft = Math.max(LANE_HEADER_WIDTH, hoveredSeason.columnStartX * cam.zoom + cam.x);
+        const colRight = Math.min(viewportWidth, hoveredSeason.columnEndX * cam.zoom + cam.x);
+        if (colRight > colLeft) {
+          ctx.fillStyle = "rgba(214, 218, 224, 0.34)";
+          ctx.fillRect(colLeft, RULER_HEIGHT, colRight - colLeft, viewportHeight - RULER_HEIGHT);
+        }
+      }
+    }
 
     // 2. Horizontal swimlane baselines (only those intersecting viewport Y when optimized)
     ctx.lineWidth = 1;
@@ -670,6 +734,8 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
     }
 
     // Pass 4: Active / focused / hovered edges on top
+    const isClubFocusMode =
+      highlight.focusedFranchiseId !== null && highlight.focusedPlayerId === null;
     for (let i = 0; i < activeEdges.length; i += 1) {
       const edge = activeEdges[i];
       if (!edge) {
@@ -677,16 +743,25 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
       }
       const isSelected = highlight.selectedTransferId === edge.transfer.id;
       const isHovered = highlight.hoveredTransferId === edge.transfer.id;
+      const isClubOutgoingOnly =
+        isClubFocusMode &&
+        edge.fromFranchiseId === highlight.focusedFranchiseId &&
+        edge.toFranchiseId !== highlight.focusedFranchiseId;
       const color = edge.transfer.isTopBid
         ? PEL_TOKENS.color.accentMarquee
-        : PEL_TOKENS.color.edgeActive;
+        : isClubOutgoingOnly
+          ? PEL_TOKENS.color.inkMuted
+          : PEL_TOKENS.color.edgeActive;
+      const lineDash = isClubOutgoingOnly ? [6 * invZoom, 4 * invZoom] : undefined;
       const baseWidth = isSelected
         ? PEL_TOKENS.geometry.edgeWidthActive + 0.85
         : isHovered
           ? PEL_TOKENS.geometry.edgeWidthActive + 0.55
           : edge.transfer.isTopBid
             ? PEL_TOKENS.geometry.edgeWidthActive + 0.25
-            : PEL_TOKENS.geometry.edgeWidthActive;
+            : isClubOutgoingOnly
+              ? PEL_TOKENS.geometry.edgeWidthActive - 0.15
+              : PEL_TOKENS.geometry.edgeWidthActive;
       strokeBezierEdge(
         ctx,
         edge,
@@ -696,6 +771,7 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
         drawActiveArrows,
         invZoom,
         true,
+        lineDash,
       );
     }
 
@@ -755,6 +831,7 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
+    const selectedSeasonSet = new Set(highlight.selectedSeasonCodes ?? []);
     let lastLabelRight = LANE_HEADER_WIDTH - 8;
     for (let i = 0; i < layout.seasons.length; i += 1) {
       const season = layout.seasons[i];
@@ -766,8 +843,32 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
         continue;
       }
 
+      const isHoveredSeason = highlight.hoveredSeasonCode === season.code;
+      const isSelectedSeason = selectedSeasonSet.has(season.code);
+
+      if (isHoveredSeason) {
+        const colLeft = Math.max(LANE_HEADER_WIDTH, season.columnStartX * cam.zoom + cam.x);
+        const colRight = Math.min(viewportWidth, season.columnEndX * cam.zoom + cam.x);
+        if (colRight > colLeft) {
+          ctx.fillStyle = PEL_TOKENS.color.surfaceMuted;
+          ctx.fillRect(colLeft, 0, colRight - colLeft, RULER_HEIGHT - 1);
+        }
+      }
+
+      if (isSelectedSeason) {
+        const colLeft = Math.max(LANE_HEADER_WIDTH, season.columnStartX * cam.zoom + cam.x);
+        const colRight = Math.min(viewportWidth, season.columnEndX * cam.zoom + cam.x);
+        if (colRight > colLeft) {
+          ctx.fillStyle = PEL_TOKENS.color.inkPrimary;
+          ctx.fillRect(colLeft, RULER_HEIGHT - 2.5, colRight - colLeft, 2.5);
+        }
+      }
+
       ctx.beginPath();
-      ctx.strokeStyle = PEL_TOKENS.color.borderDefault;
+      ctx.strokeStyle =
+        isHoveredSeason || isSelectedSeason
+          ? PEL_TOKENS.color.inkPrimary
+          : PEL_TOKENS.color.borderDefault;
       ctx.lineWidth = 1;
       const alignedX = Math.round(screenX) + 0.5;
       ctx.moveTo(alignedX, RULER_HEIGHT - 7);
@@ -776,10 +877,13 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
 
       const labelWidth = ctx.measureText(season.label).width;
       const labelLeft = screenX - labelWidth / 2;
-      if (labelLeft > lastLabelRight + 10) {
-        ctx.fillStyle = PEL_TOKENS.color.inkSecondary;
+      if (labelLeft > lastLabelRight + 10 || isHoveredSeason || isSelectedSeason) {
+        ctx.fillStyle =
+          isHoveredSeason || isSelectedSeason
+            ? PEL_TOKENS.color.inkPrimary
+            : PEL_TOKENS.color.inkSecondary;
         ctx.fillText(season.label, screenX, RULER_HEIGHT - 18);
-        lastLabelRight = screenX + labelWidth / 2;
+        lastLabelRight = Math.max(lastLabelRight, screenX + labelWidth / 2);
       }
     }
 
@@ -824,6 +928,7 @@ export class TimelineCanvasRenderer {
     edge: TimelineTransferEdgeLayout | null,
     screenPos: Point2D | null,
   ) => void;
+  private readonly onClickSeason?: (seasonCode: string) => void;
   private readonly onSelectBackground?: () => void;
   private readonly onFrameMetrics?: (metrics: FrameMetrics) => void;
 
@@ -832,8 +937,11 @@ export class TimelineCanvasRenderer {
   private highlight: TimelineHighlightState = {
     focusedPlayerId: null,
     focusedFranchiseId: null,
+    clubFocusDirection: "all",
     selectedTransferId: null,
     hoveredTransferId: null,
+    hoveredSeasonCode: null,
+    selectedSeasonCodes: [],
   };
 
   private viewportWidth = 1;
@@ -875,6 +983,7 @@ export class TimelineCanvasRenderer {
     this.onCameraChange = options.onCameraChange;
     this.onSelectTransfer = options.onSelectTransfer;
     this.onHoverTransfer = options.onHoverTransfer;
+    this.onClickSeason = options.onClickSeason;
     this.onSelectBackground = options.onSelectBackground;
     this.onFrameMetrics = options.onFrameMetrics;
     this.camera = new Camera2D({ minZoom: 0.35, maxZoom: 3.5 });
@@ -914,15 +1023,34 @@ export class TimelineCanvasRenderer {
 
   public setHighlight(next: Partial<TimelineHighlightState>): void {
     const prev = this.highlight;
+    const nextFocusedPlayerId =
+      next.focusedPlayerId !== undefined ? next.focusedPlayerId : prev.focusedPlayerId;
+    const nextFocusedFranchiseId =
+      next.focusedFranchiseId !== undefined ? next.focusedFranchiseId : prev.focusedFranchiseId;
+    const focusChanged =
+      nextFocusedPlayerId !== prev.focusedPlayerId ||
+      nextFocusedFranchiseId !== prev.focusedFranchiseId;
     this.highlight = {
-      focusedPlayerId:
-        next.focusedPlayerId !== undefined ? next.focusedPlayerId : prev.focusedPlayerId,
-      focusedFranchiseId:
-        next.focusedFranchiseId !== undefined ? next.focusedFranchiseId : prev.focusedFranchiseId,
+      focusedPlayerId: nextFocusedPlayerId,
+      focusedFranchiseId: nextFocusedFranchiseId,
+      clubFocusDirection:
+        next.clubFocusDirection !== undefined
+          ? next.clubFocusDirection
+          : (prev.clubFocusDirection ?? "all"),
       selectedTransferId:
         next.selectedTransferId !== undefined ? next.selectedTransferId : prev.selectedTransferId,
       hoveredTransferId:
-        next.hoveredTransferId !== undefined ? next.hoveredTransferId : prev.hoveredTransferId,
+        next.hoveredTransferId !== undefined
+          ? next.hoveredTransferId
+          : focusChanged
+            ? null
+            : prev.hoveredTransferId,
+      hoveredSeasonCode:
+        next.hoveredSeasonCode !== undefined ? next.hoveredSeasonCode : prev.hoveredSeasonCode,
+      selectedSeasonCodes:
+        next.selectedSeasonCodes !== undefined
+          ? next.selectedSeasonCodes
+          : prev.selectedSeasonCodes,
     };
     this.requestRender();
   }
@@ -1103,6 +1231,23 @@ export class TimelineCanvasRenderer {
     };
   }
 
+  private hitTestRulerSeason(sx: number, sy: number): TimelineSeasonLayout | null {
+    if (!this.layout || sy < 0 || sy >= RULER_HEIGHT || sx < LANE_HEADER_WIDTH) {
+      return null;
+    }
+    const worldX = this.camera.screenToWorld(sx, sy).x;
+    for (let i = 0; i < this.layout.seasons.length; i += 1) {
+      const season = this.layout.seasons[i];
+      if (!season) {
+        continue;
+      }
+      if (worldX >= season.columnStartX && worldX <= season.columnEndX) {
+        return season;
+      }
+    }
+    return null;
+  }
+
   private performHitTest(
     sx: number,
     sy: number,
@@ -1119,7 +1264,14 @@ export class TimelineCanvasRenderer {
       tolerancePx,
       nodeTolerancePx: NODE_HIT_TOLERANCE_PX,
       enableNodeHit: resolveLodLevel(cam.zoom) >= 1,
-      focus: this.highlight,
+      focus: {
+        focusedPlayerId: this.highlight.focusedPlayerId,
+        focusedFranchiseId: this.highlight.focusedFranchiseId,
+        clubFocusDirection: this.highlight.clubFocusDirection,
+        selectedTransferId: this.highlight.selectedTransferId,
+        hoveredTransferId: this.highlight.hoveredTransferId,
+        lockToFocus: true,
+      },
     });
     return hit?.edge ?? null;
   }
@@ -1131,9 +1283,26 @@ export class TimelineCanvasRenderer {
       return;
     }
 
-    if (pos.y < RULER_HEIGHT || pos.x < LANE_HEADER_WIDTH) {
-      if (this.highlight.hoveredTransferId !== null) {
-        this.setHighlight({ hoveredTransferId: null });
+    if (pos.y < RULER_HEIGHT) {
+      const season = this.hitTestRulerSeason(pos.x, pos.y);
+      const nextSeasonCode = season?.code ?? null;
+      const needsHoverClear = this.highlight.hoveredTransferId !== null;
+      if (needsHoverClear || nextSeasonCode !== (this.highlight.hoveredSeasonCode ?? null)) {
+        this.setHighlight({ hoveredTransferId: null, hoveredSeasonCode: nextSeasonCode });
+      }
+      if (needsHoverClear) {
+        this.onHoverTransfer?.(null, null);
+      }
+      this.canvas.style.cursor = season ? "pointer" : "default";
+      return;
+    }
+
+    if (pos.x < LANE_HEADER_WIDTH) {
+      if (
+        this.highlight.hoveredTransferId !== null ||
+        (this.highlight.hoveredSeasonCode ?? null) !== null
+      ) {
+        this.setHighlight({ hoveredTransferId: null, hoveredSeasonCode: null });
         this.onHoverTransfer?.(null, null);
       }
       this.canvas.style.cursor = "grab";
@@ -1143,8 +1312,11 @@ export class TimelineCanvasRenderer {
     const hit = this.performHitTest(pos.x, pos.y, BASE_HIT_TOLERANCE_PX);
     const hitId = hit?.transfer.id ?? null;
 
-    if (hitId !== this.highlight.hoveredTransferId) {
-      this.setHighlight({ hoveredTransferId: hitId });
+    if (
+      hitId !== this.highlight.hoveredTransferId ||
+      (this.highlight.hoveredSeasonCode ?? null) !== null
+    ) {
+      this.setHighlight({ hoveredTransferId: hitId, hoveredSeasonCode: null });
     }
     this.onHoverTransfer?.(hit, hit ? pos : null);
     this.canvas.style.cursor = hit ? "pointer" : "grab";
@@ -1240,8 +1412,11 @@ export class TimelineCanvasRenderer {
 
   private readonly handlePointerLeave = (): void => {
     this.pendingHoverPos = null;
-    if (this.highlight.hoveredTransferId !== null) {
-      this.setHighlight({ hoveredTransferId: null });
+    if (
+      this.highlight.hoveredTransferId !== null ||
+      (this.highlight.hoveredSeasonCode ?? null) !== null
+    ) {
+      this.setHighlight({ hoveredTransferId: null, hoveredSeasonCode: null });
     }
     this.onHoverTransfer?.(null, null);
   };
@@ -1264,6 +1439,15 @@ export class TimelineCanvasRenderer {
     const rect = this.canvas.getBoundingClientRect();
     const sx = event.clientX - rect.left;
     const sy = event.clientY - rect.top;
+
+    if (sy >= 0 && sy < RULER_HEIGHT && sx >= LANE_HEADER_WIDTH) {
+      const season = this.hitTestRulerSeason(sx, sy);
+      if (season) {
+        this.onClickSeason?.(season.code);
+      }
+      return;
+    }
+
     if (sy < RULER_HEIGHT || sx < LANE_HEADER_WIDTH) {
       return;
     }

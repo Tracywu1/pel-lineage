@@ -17,6 +17,7 @@ interface TeamSwimlaneRailProps {
   camera: CameraState;
   hasActiveFocus: boolean;
   relatedFranchiseIds: ReadonlySet<string>;
+  selectedFilterFranchiseIds: ReadonlySet<string>;
   focusedFranchiseId: string | null;
   onFocusFranchise: (franchiseId: string) => void;
 }
@@ -30,6 +31,7 @@ export function TeamSwimlaneRail({
   camera,
   hasActiveFocus,
   relatedFranchiseIds,
+  selectedFilterFranchiseIds,
   focusedFranchiseId,
   onFocusFranchise,
 }: TeamSwimlaneRailProps) {
@@ -59,7 +61,10 @@ export function TeamSwimlaneRail({
           }
 
           const isRelated = !hasActiveFocus || relatedFranchiseIds.has(lane.franchiseId);
-          const isStrong = hasActiveFocus && relatedFranchiseIds.has(lane.franchiseId);
+          const isFilterSelected = selectedFilterFranchiseIds.has(lane.franchiseId);
+          const isStrong =
+            (hasActiveFocus && relatedFranchiseIds.has(lane.franchiseId)) ||
+            (!hasActiveFocus && isFilterSelected);
           const isPrimaryFocus = focusedFranchiseId === lane.franchiseId;
 
           return (

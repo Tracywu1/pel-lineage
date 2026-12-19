@@ -1,6 +1,7 @@
 import type { TransferGraphResponse } from "@pel/shared";
 import { describe, expect, it } from "vitest";
 import { computePortraitCoverCrop, derivePlayerMonogram } from "./avatar-cache.js";
+import { evaluateCubicBezier, hitTestEdge } from "./bezier.js";
 import { Camera2D } from "./camera.js";
 import { buildTimelineLayout } from "./layout.js";
 import {
@@ -279,7 +280,7 @@ describe("LOD resolution, fee formatting, viewport culling & label placement", (
     );
     expect(clubFocusLabels).toHaveLength(0);
 
-    // When focusing a player (Suk), suppress unrelated marquee labels (诚c) and show only Suk's trajectory
+    // When focusing a player (Suk), suppress unrelated marquee labels (诚c) and format as season + fee
     const playerFocusLabels = buildAndResolveEdgeLabels(
       visible,
       framingCam.getState(),
@@ -295,6 +296,95 @@ describe("LOD resolution, fee formatting, viewport culling & label placement", (
       720,
     );
     expect(playerFocusLabels).toHaveLength(1);
-    expect(playerFocusLabels[0]?.meta.text).toBe("Suk ¥500万 媒报");
+    expect(playerFocusLabels[0]?.meta.text).toBe("2022 春 · ¥500万 媒报");
+  });
+
+  it("filters seasons, clubs (involving vs between), collapsed lanes, and enforces focus-locked hit-testing", () => {
+    const graph = createSampleGraph();
+
+    // 1. Season multi-select filter
+    const springOnly = buildTimelineLayout(graph, { seasonCodes: ["2022-Spring"] });
+    expect(springOnly.seasons.map((s) => s.code)).toEqual(["2022-Spring"]);
+    expect(springOnly.edges).toHaveLength(2);
+
+    const summerOnly = buildTimelineLayout(graph, { seasonCodes: ["2022-Summer"] });
+    expect(summerOnly.seasons.map((s) => s.code)).toEqual(["2022-Summer"]);
+    expect(summerOnly.edges).toHaveLength(0);
+
+    // 2. Club multi-select filter: default "involving" retains counterparty lanes
+    const involvingNv = buildTimelineLayout(graph, {
+      franchiseIds: ["f-a"],
+      clubFilterMode: "involving",
+    });
+    expect(involvingNv.edges.map((e) => e.transfer.id)).toEqual([1]);
+    expect(involvingNv.lanes.map((l) => l.franchiseId).sort()).toEqual(["f-a", "f-c"]);
+
+    // 3. Club multi-select filter: "between" strictly retains edges inside selected club set
+    const betweenNvLgd = buildTimelineLayout(graph, {
+      franchiseIds: ["f-a", "f-b"],
+      clubFilterMode: "between",
+    });
+    expect(betweenNvLgd.lanes.map((l) => l.franchiseId).sort()).toEqual(["f-a", "f-b"]);
+    expect(betweenNvLgd.edges).toHaveLength(0);
+
+    const betweenNvTt = buildTimelineLayout(graph, {
+      franchiseIds: ["f-a", "f-c"],
+      clubFilterMode: "between",
+    });
+    expect(betweenNvTt.edges.map((e) => e.transfer.id)).toEqual([1]);
+
+    // 4. Collapsed lanes override (e.g. player focus "收拢关联泳道")
+    const collapsedToSuk = buildTimelineLayout(graph, { visibleFranchiseIds: ["f-b", "f-d"] });
+    expect(collapsedToSuk.lanes.map((l) => l.franchiseId).sort()).toEqual(["f-b", "f-d"]);
+    expect(collapsedToSuk.edges.map((e) => e.transfer.id)).toEqual([2]);
+
+    // 5. Focus-locked hit-testing ignores non-focused players and respects club direction filter
+    const fullLayout = buildTimelineLayout(graph, { optimizeLaneOrder: false });
+    const chengEdge = fullLayout.edges.find((e) => e.transfer.id === 1);
+    const sukEdge = fullLayout.edges.find((e) => e.transfer.id === 2);
+    expect(chengEdge).toBeDefined();
+    expect(sukEdge).toBeDefined();
+    if (!chengEdge || !sukEdge) {
+      return;
+    }
+
+    const sukMid = evaluateCubicBezier(sukEdge.curve, 0.5);
+
+    // While focused on Suk, hovering directly on ChengC's start anchor (on lane f-a) returns null under lockToFocus
+    const lockedMiss = hitTestEdge(
+      fullLayout.edgeQuadtree,
+      chengEdge.curve.x0,
+      chengEdge.curve.y0,
+      {
+        zoom: 1,
+        tolerancePx: 6,
+        focus: { focusedPlayerId: "p-suk", lockToFocus: true },
+      },
+    );
+    expect(lockedMiss).toBeNull();
+
+    // Hovering over Suk's own curve still hits normally
+    const lockedHit = hitTestEdge(fullLayout.edgeQuadtree, sukMid.x, sukMid.y, {
+      zoom: 1,
+      tolerancePx: 10,
+      focus: { focusedPlayerId: "p-suk", lockToFocus: true },
+    });
+    expect(lockedHit?.edge.transfer.id).toBe(2);
+
+    // While focused on club f-d (WBG) with direction "out", incoming transfer #2 (f-b -> f-d) is ignored
+    const clubOutMiss = hitTestEdge(fullLayout.edgeQuadtree, sukMid.x, sukMid.y, {
+      zoom: 1,
+      tolerancePx: 10,
+      focus: { focusedFranchiseId: "f-d", clubFocusDirection: "out", lockToFocus: true },
+    });
+    expect(clubOutMiss).toBeNull();
+
+    // With direction "in", transfer #2 hits cleanly
+    const clubInHit = hitTestEdge(fullLayout.edgeQuadtree, sukMid.x, sukMid.y, {
+      zoom: 1,
+      tolerancePx: 10,
+      focus: { focusedFranchiseId: "f-d", clubFocusDirection: "in", lockToFocus: true },
+    });
+    expect(clubInHit?.edge.transfer.id).toBe(2);
   });
 });

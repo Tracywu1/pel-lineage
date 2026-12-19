@@ -91,12 +91,29 @@ export interface TimelineLayoutResult {
   bounds: WorldBounds;
 }
 
+export type ClubFilterMode = "involving" | "between";
+
 export interface LayoutFilterOptions {
   filterOnlyTopBid?: boolean;
   showStaffTransfers?: boolean;
   minYear?: number;
   /** When true, orders swimlanes via Weighted Barycenter crossing minimization */
   optimizeLaneOrder?: boolean;
+  /** Multi-select season codes to include (empty/undefined = all seasons >= minYear) */
+  seasonCodes?: readonly string[];
+  /** Multi-select franchise IDs to filter by (empty/undefined = all franchises) */
+  franchiseIds?: readonly string[];
+  /**
+   * How `franchiseIds` filters edges and visible swimlanes:
+   * - "involving" (default): retain edges touching any selected club; show selected + counterparty lanes
+   * - "between": retain transfers strictly between selected clubs; show only selected lanes
+   */
+  clubFilterMode?: ClubFilterMode;
+  /**
+   * Optional explicit visible lane allow-list (e.g. player focus "收拢关联泳道").
+   * When non-empty, only these lanes are rendered and edges must stay within them.
+   */
+  visibleFranchiseIds?: readonly string[];
 }
 
 interface FilteredTransferRecord {
@@ -162,10 +179,19 @@ export function buildTimelineLayout(
   const showStaffTransfers = options?.showStaffTransfers ?? false;
   const minYear = options?.minYear ?? 2021;
   const shouldOptimizeLanes = options?.optimizeLaneOrder ?? false;
+  const seasonFilterSet =
+    options?.seasonCodes && options.seasonCodes.length > 0 ? new Set(options.seasonCodes) : null;
+  const selectedFranchiseSet =
+    options?.franchiseIds && options.franchiseIds.length > 0 ? new Set(options.franchiseIds) : null;
+  const clubFilterMode: ClubFilterMode = options?.clubFilterMode ?? "involving";
+  const visibleLaneOverrideSet =
+    options?.visibleFranchiseIds && options.visibleFranchiseIds.length > 0
+      ? new Set(options.visibleFranchiseIds)
+      : null;
 
-  // 1. Seasons along X (2021 S1 — 2026+)
+  // 1. Seasons along X (2021 S1 — 2026+, optionally filtered to selected seasonCodes)
   const filteredSeasons: GraphSeason[] = [...graph.seasons]
-    .filter((s) => s.year >= minYear)
+    .filter((s) => s.year >= minYear && (seasonFilterSet === null || seasonFilterSet.has(s.code)))
     .sort((a, b) => compareSeasonCodes(a.code, b.code));
 
   const seasons: TimelineSeasonLayout[] = filteredSeasons.map((season, index) => {
@@ -190,6 +216,7 @@ export function buildTimelineLayout(
   // 3. Filter transfers first so Barycenter optimization reflects the active dataset
   const filteredRecords: FilteredTransferRecord[] = [];
   const crossingInputs: CrossingEdgeInput[] = [];
+  const involvedFranchiseIds = new Set<string>();
 
   for (const transfer of graph.transfers) {
     const seasonLayout = seasonByCode.get(transfer.seasonCode);
@@ -228,6 +255,38 @@ export function buildTimelineLayout(
     const fromFranchiseId = hasFrom ? transfer.fromFranchiseId : null;
     const toFranchiseId = hasTo ? transfer.toFranchiseId : null;
 
+    // Club multi-select filter
+    if (selectedFranchiseSet !== null) {
+      const fromSelected = fromFranchiseId !== null && selectedFranchiseSet.has(fromFranchiseId);
+      const toSelected = toFranchiseId !== null && selectedFranchiseSet.has(toFranchiseId);
+      if (clubFilterMode === "between" && selectedFranchiseSet.size >= 2) {
+        if (!fromSelected || !toSelected) {
+          continue;
+        }
+      } else if (!fromSelected && !toSelected) {
+        continue;
+      }
+    }
+
+    // Optional collapsed-lane filter (e.g. player focus "收拢关联泳道")
+    if (visibleLaneOverrideSet !== null) {
+      const fromAllowed = fromFranchiseId === null || visibleLaneOverrideSet.has(fromFranchiseId);
+      const toAllowed = toFranchiseId === null || visibleLaneOverrideSet.has(toFranchiseId);
+      const touchesVisible =
+        (fromFranchiseId !== null && visibleLaneOverrideSet.has(fromFranchiseId)) ||
+        (toFranchiseId !== null && visibleLaneOverrideSet.has(toFranchiseId));
+      if (!fromAllowed || !toAllowed || !touchesVisible) {
+        continue;
+      }
+    }
+
+    if (fromFranchiseId) {
+      involvedFranchiseIds.add(fromFranchiseId);
+    }
+    if (toFranchiseId) {
+      involvedFranchiseIds.add(toFranchiseId);
+    }
+
     filteredRecords.push({
       transfer,
       player,
@@ -247,8 +306,21 @@ export function buildTimelineLayout(
     }
   }
 
-  // 4. Compute Barycenter lane optimization metrics & active swimlane order
-  const originalLaneOrder = graph.franchises.map((f) => f.id);
+  // 4. Determine active swimlanes & compute Barycenter lane optimization metrics
+  const originalLaneOrder = graph.franchises
+    .map((f) => f.id)
+    .filter((id) => {
+      if (visibleLaneOverrideSet !== null) {
+        return visibleLaneOverrideSet.has(id);
+      }
+      if (selectedFranchiseSet !== null) {
+        if (clubFilterMode === "between" && selectedFranchiseSet.size >= 2) {
+          return selectedFranchiseSet.has(id);
+        }
+        return selectedFranchiseSet.has(id) || involvedFranchiseIds.has(id);
+      }
+      return true;
+    });
   const laneOptimization = optimizeLaneOrder(originalLaneOrder, crossingInputs);
   const activeLaneOrder = shouldOptimizeLanes
     ? laneOptimization.optimizedOrder

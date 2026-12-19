@@ -46,11 +46,19 @@ export interface HitTestableEdge {
   bounds: Rect2D;
 }
 
+export type ClubFocusDirection = "all" | "in" | "out";
+
 export interface HitTestFocusContext {
   focusedPlayerId?: string | null;
   focusedFranchiseId?: string | null;
+  clubFocusDirection?: ClubFocusDirection;
   selectedTransferId?: number | null;
   hoveredTransferId?: number | null;
+  /**
+   * When true and a player or club is focused, ignores non-focused background edges
+   * so moving the mouse never flashes unrelated trajectories or steals clicks.
+   */
+  lockToFocus?: boolean;
 }
 
 export interface EdgeHitTestOptions {
@@ -314,6 +322,32 @@ function isQuadtreeSource<TEdge extends HitTestableEdge>(
   return !Array.isArray(source);
 }
 
+function isEdgeEligibleForFocusLock<TEdge extends HitTestableEdge>(
+  edge: TEdge,
+  focus: HitTestFocusContext | undefined,
+): boolean {
+  if (!focus?.lockToFocus) {
+    return true;
+  }
+  if (focus.focusedPlayerId) {
+    return edge.transfer.playerId === focus.focusedPlayerId;
+  }
+  if (focus.focusedFranchiseId) {
+    const dir = focus.clubFocusDirection ?? "all";
+    if (dir === "in") {
+      return edge.toFranchiseId === focus.focusedFranchiseId;
+    }
+    if (dir === "out") {
+      return edge.fromFranchiseId === focus.focusedFranchiseId;
+    }
+    return (
+      edge.fromFranchiseId === focus.focusedFranchiseId ||
+      edge.toFranchiseId === focus.focusedFranchiseId
+    );
+  }
+  return true;
+}
+
 /**
  * Pixel-accurate cubic Bezier curve & endpoint node hit-testing.
  * Stage 1: Coarse candidate retrieval via Quadtree + expanded AABB (when Quadtree is provided).
@@ -360,6 +394,9 @@ export function hitTestEdge<TEdge extends HitTestableEdge>(
   for (let i = 0; i < candidates.length; i += 1) {
     const edge = candidates[i];
     if (!edge) {
+      continue;
+    }
+    if (!isEdgeEligibleForFocusLock(edge, focus)) {
       continue;
     }
 
