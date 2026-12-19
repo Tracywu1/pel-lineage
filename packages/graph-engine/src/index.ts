@@ -45,6 +45,7 @@ export {
 } from "./camera.js";
 export {
   computeTeammateNodeRadius,
+  FEATURED_CENTER_PLAYER_ID,
   ForceSimulation,
   type ForceSimulationEdgeInput,
   type ForceSimulationNodeInput,

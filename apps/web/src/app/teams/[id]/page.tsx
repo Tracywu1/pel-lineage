@@ -1,17 +1,18 @@
 import { getTeamProfileById } from "@pel/db";
-import { classifyNonCoreClub, formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
+import { formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { ArchiveSearchButton } from "@/components/archive-search-button";
 import { ClubName } from "@/components/club-name";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
+import { TeamTransfersSection } from "@/components/team-transfers-section";
 import {
   formatFeeCny,
   formatRoleLabel,
   formatStatusLabel,
-  formatTransferType,
   isCommunityReportedFee,
   shouldShowFeeSourceNote,
 } from "@/lib/format";
@@ -66,12 +67,15 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
             <span className="font-mono text-xs text-ink-muted">FRANCHISE ARCHIVE</span>
           </div>
 
-          <Link
-            href={`/?focusTeam=${encodeURIComponent(franchise.id)}`}
-            className="bg-ink px-3.5 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90"
-          >
-            在谱系画布中聚焦 →
-          </Link>
+          <div className="flex items-center gap-2">
+            <ArchiveSearchButton />
+            <Link
+              href={`/?focusTeam=${encodeURIComponent(franchise.id)}`}
+              className="bg-ink px-3.5 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90"
+            >
+              转会图谱聚焦 →
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -355,146 +359,8 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
           </div>
         </section>
 
-        {/* Full Roster Movement Log */}
-        <section className="flex flex-col gap-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-extrabold tracking-tight text-ink">历届人员变动记录</h2>
-            <span className="font-mono text-xs text-ink-muted tabular-nums">
-              {transfers.length} TRANSFERS
-            </span>
-          </div>
-
-          <div className="flex flex-col divide-y divide-border-subtle border border-border-default bg-surface-elevated">
-            {transfers.map((tr) => (
-              <article
-                key={tr.id}
-                className="flex flex-col justify-between gap-2 p-3.5 sm:flex-row sm:items-center"
-              >
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="w-24 shrink-0 font-mono text-xs text-ink-muted tabular-nums">
-                    {tr.transferDate}
-                  </span>
-                  <span
-                    className={`w-12 shrink-0 py-0.5 text-center font-mono text-[10px] font-bold uppercase ${
-                      tr.direction === "in"
-                        ? "bg-ink text-surface"
-                        : tr.direction === "out"
-                          ? "border border-border-default bg-surface text-ink-secondary"
-                          : "bg-surface-muted text-ink-muted"
-                    }`}
-                  >
-                    {tr.direction === "in" ? "转入" : tr.direction === "out" ? "转出" : "队内"}
-                  </span>
-                  <Link
-                    href={`/players/${tr.player.id}`}
-                    className="font-bold text-ink hover:underline"
-                  >
-                    {tr.player.currentHandle}
-                  </Link>
-                  <span className="text-xs text-ink-muted">
-                    {formatTransferType(tr.transferType)}
-                  </span>
-                  {tr.direction === "in" && tr.fromFranchise && (
-                    <Link
-                      href={`/teams/${tr.fromFranchise.id}`}
-                      className="font-mono text-xs text-ink-secondary hover:underline"
-                    >
-                      ← {tr.fromFranchise.canonicalCode}
-                    </Link>
-                  )}
-                  {tr.direction === "in" && !tr.fromFranchise && tr.fromExternalTeam && (
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-secondary">
-                      <span>
-                        ←{" "}
-                        {classifyNonCoreClub(tr.fromExternalTeam)?.canonicalName ??
-                          tr.fromExternalTeam}
-                      </span>
-                      <span className="border border-border-subtle bg-surface px-1 py-0.5 text-[10px] text-ink-muted">
-                        {classifyNonCoreClub(tr.fromExternalTeam)?.badgeLabel ?? "次级 / 非PEL"}
-                      </span>
-                    </span>
-                  )}
-                  {tr.direction === "out" && tr.toFranchise && (
-                    <Link
-                      href={`/teams/${tr.toFranchise.id}`}
-                      className="font-mono text-xs text-ink-secondary hover:underline"
-                    >
-                      → {tr.toFranchise.canonicalCode}
-                    </Link>
-                  )}
-                  {tr.direction === "out" && !tr.toFranchise && tr.toExternalTeam && (
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-secondary">
-                      <span>
-                        →{" "}
-                        {classifyNonCoreClub(tr.toExternalTeam)?.canonicalName ?? tr.toExternalTeam}
-                      </span>
-                      <span className="border border-border-subtle bg-surface px-1 py-0.5 text-[10px] text-ink-muted">
-                        {classifyNonCoreClub(tr.toExternalTeam)?.badgeLabel ?? "次级 / 非PEL"}
-                      </span>
-                    </span>
-                  )}
-                  {tr.isTopBid ? (
-                    <span
-                      className="px-1.5 py-0.5 font-mono text-[10px] font-bold text-white"
-                      style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
-                    >
-                      当期标王
-                    </span>
-                  ) : (tr.feeCny ?? 0) >= 3_000_000 ? (
-                    <span className="border border-border-strong bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
-                      重磅转会
-                    </span>
-                  ) : null}
-                </div>
-
-                <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="font-mono text-xs font-semibold tabular-nums"
-                      style={{
-                        color: tr.isTopBid
-                          ? PEL_TOKENS.color.accentMarquee
-                          : tr.feeCny
-                            ? PEL_TOKENS.color.inkPrimary
-                            : PEL_TOKENS.color.inkMuted,
-                      }}
-                    >
-                      {formatFeeCny(tr.feeCny)}
-                    </span>
-                    {isCommunityReportedFee(tr.feeSource, tr.feeCny) && (
-                      <span
-                        title={tr.feeSourceNote ?? "媒体/社区报道转会费"}
-                        className="border border-border-default bg-surface-muted px-1 py-0.5 font-mono text-[9px] font-semibold text-ink-secondary"
-                      >
-                        媒报
-                      </span>
-                    )}
-                    {tr.sourceUrl && (
-                      <a
-                        href={tr.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-mono text-[11px] text-accent-primary hover:underline"
-                      >
-                        信源 ↗
-                      </a>
-                    )}
-                  </div>
-                  {shouldShowFeeSourceNote({
-                    feeSource: tr.feeSource,
-                    feeCny: tr.feeCny,
-                    isTopBid: tr.isTopBid,
-                    feeSourceNote: tr.feeSourceNote,
-                  }) && (
-                    <p className="max-w-xs text-[10px] leading-snug text-ink-muted sm:text-right">
-                      {tr.feeSourceNote}
-                    </p>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
+        {/* Full Roster Movement Log (filterable by direction, marquee & season) */}
+        <TeamTransfersSection transfers={transfers} />
       </main>
     </div>
   );

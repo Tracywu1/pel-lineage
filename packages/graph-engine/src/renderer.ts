@@ -1598,6 +1598,22 @@ export class TimelineCanvasRenderer {
     this.requestRender();
   };
 
+  private readonly handleDoubleClick = (event: MouseEvent): void => {
+    if (!this.layout) {
+      return;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = event.clientX - rect.left;
+    const sy = event.clientY - rect.top;
+    if (sy < RULER_HEIGHT || sx < LANE_HEADER_WIDTH) {
+      return;
+    }
+    const hit = this.performHitTest(sx, sy, BASE_HIT_TOLERANCE_PX + 2);
+    if (!hit) {
+      this.fitAll(true);
+    }
+  };
+
   private bindEvents(): void {
     this.canvas.style.cursor = "grab";
     this.canvas.addEventListener("pointerdown", this.handlePointerDown);
@@ -1606,6 +1622,7 @@ export class TimelineCanvasRenderer {
     this.canvas.addEventListener("pointerup", this.handlePointerUp);
     this.canvas.addEventListener("pointercancel", this.handlePointerUp);
     this.canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+    this.canvas.addEventListener("dblclick", this.handleDoubleClick);
 
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(() => {
@@ -1622,5 +1639,6 @@ export class TimelineCanvasRenderer {
     this.canvas.removeEventListener("pointerup", this.handlePointerUp);
     this.canvas.removeEventListener("pointercancel", this.handlePointerUp);
     this.canvas.removeEventListener("wheel", this.handleWheel);
+    this.canvas.removeEventListener("dblclick", this.handleDoubleClick);
   }
 }

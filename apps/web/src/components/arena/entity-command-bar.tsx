@@ -52,11 +52,12 @@ export function EntityCommandBar({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onOpenChange]);
 
-  // Focus input when opened
+  // Focus & select existing text when opened so typing immediately starts a fresh search
   useEffect(() => {
     if (open) {
       window.requestAnimationFrame(() => {
         inputRef.current?.focus();
+        inputRef.current?.select();
       });
     }
   }, [open]);
@@ -145,7 +146,7 @@ export function EntityCommandBar({
                 ref={inputRef}
                 value={query}
                 onValueChange={setQuery}
-                placeholder="搜索 PEL 选手 / 中文别名 / 俱乐部（如 伞兵、Suk、诚c、WBG）..."
+                placeholder="搜索 PEL 选手 / 中文别名 / 俱乐部（如 青稚、Qzz、Tianba、天霸）..."
                 className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-subtle"
               />
               {query.length > 0 && (
@@ -176,7 +177,7 @@ export function EntityCommandBar({
 
               {playerHits.length > 0 && (
                 <Command.Group
-                  heading={query.trim().length === 0 ? "热门标王选手" : "选手 / 别名匹配"}
+                  heading={query.trim().length === 0 ? "热门选手推荐" : "选手 / 别名匹配"}
                   className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted [&_[cmdk-group-heading]]:uppercase"
                 >
                   {playerHits.map((hit) => (
@@ -256,7 +257,7 @@ export function EntityCommandBar({
 
             <div className="flex items-center justify-between border-t border-border-subtle bg-surface px-3 py-1.5 font-mono text-[10px] text-ink-muted">
               <span>↑↓ 选择 · Enter 定位聚焦 · ESC 关闭</span>
-              <span>AI 史官问答（工单 #05 接入）</span>
+              <span>支持中文名 · 英文 ID · 历史别名</span>
             </div>
           </Command>
         </div>
@@ -271,7 +272,7 @@ export function EntityCommandBar({
       >
         <span className="flex items-center gap-2.5 text-xs text-ink-muted">
           <span className="inline-block h-2 w-2 bg-ink" />
-          <span>快速检索选手、别名或俱乐部定位聚焦（如 伞兵 / Suk / 诚c / WBG）...</span>
+          <span>快速检索选手、别名或俱乐部定位聚焦（如 青稚 / Qzz / Tianba）...</span>
         </span>
         <kbd className="border border-border-subtle bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary">
           ⌘K

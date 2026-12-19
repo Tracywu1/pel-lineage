@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { ArchiveSearchButton } from "@/components/archive-search-button";
 import { ClubName } from "@/components/club-name";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
@@ -67,12 +68,23 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
             <span className="font-mono text-xs text-ink-muted">PLAYER ARCHIVE</span>
           </div>
 
-          <Link
-            href={`/?focusPlayer=${encodeURIComponent(player.id)}`}
-            className="bg-ink px-3.5 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90"
-          >
-            在谱系画布中聚焦 →
-          </Link>
+          <div className="flex items-center gap-2">
+            <ArchiveSearchButton />
+            {teammatesBySeason.length > 0 && (
+              <Link
+                href={`/?view=teammates&focusPlayer=${encodeURIComponent(player.id)}`}
+                className="border border-border-strong bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
+              >
+                队友图谱聚焦 →
+              </Link>
+            )}
+            <Link
+              href={`/?focusPlayer=${encodeURIComponent(player.id)}`}
+              className="bg-ink px-3.5 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90"
+            >
+              转会图谱聚焦 →
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -84,8 +96,10 @@ export default async function PlayerProfilePage({ params }: PlayerProfilePagePro
               <PlayerAvatar
                 src={player.avatarUrl}
                 handle={player.currentHandle}
+                subtitle={player.realNameZh}
                 ringColor={player.currentFranchise?.brandColor ?? PEL_TOKENS.color.inkPrimary}
                 size={68}
+                zoomable
               />
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase">

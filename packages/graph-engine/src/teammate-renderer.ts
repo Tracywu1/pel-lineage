@@ -8,7 +8,7 @@ import {
 } from "@pel/shared";
 import { type AvatarSpriteSource, CircularAvatarCache } from "./avatar-cache.js";
 import { Camera2D, type CameraState, type Point2D, type WorldBounds } from "./camera.js";
-import { computeTeammateNodeRadius } from "./force-layout.js";
+import { computeTeammateNodeRadius, FEATURED_CENTER_PLAYER_ID } from "./force-layout.js";
 import {
   type LabelCandidate,
   type PlacedLabel,
@@ -114,6 +114,9 @@ export function computeCoreStarPlayerIds(
     if (item) {
       stars.add(item.id);
     }
+  }
+  if (nodes.some((n) => n.id === FEATURED_CENTER_PLAYER_ID)) {
+    stars.add(FEATURED_CENTER_PLAYER_ID);
   }
   return stars;
 }
@@ -864,6 +867,13 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
     }
 
     // Draw Top 16 core star nodes (ALWAYS show crisp circular avatars / monogram badges even in panorama)
+    // Ensure featured C-position node renders last so it sits cleanly on top of neighboring stars
+    starNodeIndices.sort((a, b) => {
+      const aFeatured = graph.nodes[a]?.id === FEATURED_CENTER_PLAYER_ID ? 1 : 0;
+      const bFeatured = graph.nodes[b]?.id === FEATURED_CENTER_PLAYER_ID ? 1 : 0;
+      return aFeatured - bFeatured;
+    });
+
     for (let i = 0; i < starNodeIndices.length; i += 1) {
       const idx = starNodeIndices[i];
       if (idx === undefined) continue;
@@ -871,9 +881,12 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       if (!node) continue;
       const px = positions[idx * 2] ?? 0;
       const py = positions[idx * 2 + 1] ?? 0;
+      const isFeaturedCenter = node.id === FEATURED_CENTER_PLAYER_ID;
       const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
-      const starMinWorldR = (node.topBidCount > 0 ? 15 : 13.5) * invZoom;
-      const r = Math.max(baseR, starMinWorldR);
+      const starMinWorldR = (isFeaturedCenter ? 30 : node.topBidCount > 0 ? 15 : 13.5) * invZoom;
+      const r = isFeaturedCenter
+        ? Math.max(baseR * 2.15, starMinWorldR)
+        : Math.max(baseR, starMinWorldR);
       renderedScreenRadiusById.set(node.id, r * cam.zoom);
 
       const club = node.primaryFranchiseId ? franchiseById.get(node.primaryFranchiseId) : undefined;
@@ -889,19 +902,25 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
           cx: px,
           cy: py,
           radius: r,
-          ringColor: node.topBidCount > 0 ? PEL_TOKENS.color.accentMarquee : ringColor,
-          ringWidth: (node.topBidCount > 0 ? 2.3 : 2.0) * invZoom,
-          whiteHaloWidth: 1.8 * invZoom,
-          outerHairlineColor: PEL_TOKENS.color.inkPrimary,
-          outerHairlineWidth: 0.75 * invZoom,
+          ringColor: isFeaturedCenter
+            ? PEL_TOKENS.color.inkPrimary
+            : node.topBidCount > 0
+              ? PEL_TOKENS.color.accentMarquee
+              : ringColor,
+          ringWidth: (isFeaturedCenter ? 3.2 : node.topBidCount > 0 ? 2.3 : 2.0) * invZoom,
+          whiteHaloWidth: (isFeaturedCenter ? 3.4 : 1.8) * invZoom,
+          outerHairlineColor: isFeaturedCenter
+            ? PEL_TOKENS.color.accentMarquee
+            : PEL_TOKENS.color.inkPrimary,
+          outerHairlineWidth: (isFeaturedCenter ? 1.6 : 0.75) * invZoom,
         });
       } else {
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
         ctx.fill();
-        ctx.strokeStyle = ringColor;
-        ctx.lineWidth = 2.4 * invZoom;
+        ctx.strokeStyle = isFeaturedCenter ? PEL_TOKENS.color.inkPrimary : ringColor;
+        ctx.lineWidth = (isFeaturedCenter ? 3.2 : 2.4) * invZoom;
         ctx.stroke();
       }
     }
@@ -920,14 +939,18 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
       const inPath = pathNodeSet.has(node.id);
       const isEndpoint = node.id === pathStartId || node.id === pathEndId;
+      const isFeaturedCenter = node.id === FEATURED_CENTER_PLAYER_ID;
       const isPrimaryFocus =
         node.id === highlight.focusedPlayerId || node.id === highlight.hoveredPlayerId;
       const club = node.primaryFranchiseId ? franchiseById.get(node.primaryFranchiseId) : undefined;
       const clubRingColor = club?.brandColor ?? PEL_TOKENS.color.inkPrimary;
 
       if (inPath) {
-        const minScreenR = isEndpoint ? 18 : 15;
-        const r = Math.max(baseR + (isEndpoint ? 2.2 : 1.2), minScreenR * invZoom);
+        const minScreenR = isFeaturedCenter ? 30 : isEndpoint ? 18 : 15;
+        const r = Math.max(
+          isFeaturedCenter ? baseR * 2.15 : baseR + (isEndpoint ? 2.2 : 1.2),
+          minScreenR * invZoom,
+        );
         renderedScreenRadiusById.set(node.id, r * cam.zoom);
 
         const spriteRes = avatarCache
@@ -962,7 +985,9 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
           ctx.stroke();
         }
       } else if (isPrimaryFocus) {
-        const r = Math.max(baseR + 2, 17.5 * invZoom);
+        const r = isFeaturedCenter
+          ? Math.max(baseR * 2.2, 32 * invZoom)
+          : Math.max(baseR + 2, 17.5 * invZoom);
         renderedScreenRadiusById.set(node.id, r * cam.zoom);
 
         const spriteRes = avatarCache
@@ -977,10 +1002,12 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
             cy: py,
             radius: r,
             ringColor: PEL_TOKENS.color.inkPrimary,
-            ringWidth: 2.6 * invZoom,
-            whiteHaloWidth: 2.4 * invZoom,
-            outerHairlineColor: PEL_TOKENS.color.inkPrimary,
-            outerHairlineWidth: 1.0 * invZoom,
+            ringWidth: (isFeaturedCenter ? 3.2 : 2.6) * invZoom,
+            whiteHaloWidth: (isFeaturedCenter ? 3.4 : 2.4) * invZoom,
+            outerHairlineColor: isFeaturedCenter
+              ? PEL_TOKENS.color.accentMarquee
+              : PEL_TOKENS.color.inkPrimary,
+            outerHairlineWidth: (isFeaturedCenter ? 1.6 : 1.0) * invZoom,
           });
         } else {
           ctx.beginPath();
@@ -997,9 +1024,11 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       } else {
         // 1-hop neighbor or club-focused node: show avatar when zoomed in OR if core star
         const showAvatar = baseR * cam.zoom >= AVATAR_LOD_SCREEN_RADIUS || starNodeIds.has(node.id);
-        const r = showAvatar
-          ? Math.max(baseR + 0.8, (starNodeIds.has(node.id) ? 13 : 12) * invZoom)
-          : baseR + 0.6;
+        const r = isFeaturedCenter
+          ? Math.max(baseR * 2.0, 26 * invZoom)
+          : showAvatar
+            ? Math.max(baseR + 0.8, (starNodeIds.has(node.id) ? 13 : 12) * invZoom)
+            : baseR + 0.6;
         renderedScreenRadiusById.set(node.id, r * cam.zoom);
 
         const spriteRes =
@@ -1157,6 +1186,7 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
       const width = estimateTextWidth(text, 10, ctx);
       const height = 18;
 
+      const isFeaturedCenter = node.id === FEATURED_CENTER_PLAYER_ID;
       let priority =
         node.teammateCount * 10 +
         node.topBidCount * 70 +
@@ -1169,6 +1199,9 @@ export function renderTeammateFrame(input: TeammatePureRenderInput): TeammateFra
         variant = "path";
       } else if (isFocused) {
         priority = 1100;
+        variant = "focused";
+      } else if (isFeaturedCenter && !hasAnyDimming) {
+        priority = 980;
         variant = "focused";
       } else if (isNeighbor) {
         priority = 760 + node.teammateCount * 4 + node.topBidCount * 20;
@@ -1278,6 +1311,7 @@ export class TeammateCanvasRenderer {
   private rafId: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private destroyed = false;
+  private wasAnimating = false;
 
   // Pointer interaction state
   private pointerDown = false;
@@ -1561,8 +1595,10 @@ export class TeammateCanvasRenderer {
     }
 
     if (animStep.active) {
+      this.wasAnimating = true;
       this.scheduleRender();
-    } else if (!this.camera.isAnimating()) {
+    } else if (this.wasAnimating) {
+      this.wasAnimating = false;
       this.options.onCameraChange?.(this.camera.getState());
     }
   };
@@ -1691,7 +1727,12 @@ export class TeammateCanvasRenderer {
       const px = this.positions[idx * 2] ?? 0;
       const py = this.positions[idx * 2 + 1] ?? 0;
       const baseR = computeTeammateNodeRadius(node.teammateCount, node.topBidCount);
-      const effectiveR = this.starNodeIds.has(node.id) ? Math.max(baseR, 14 * invZoom) : baseR;
+      const effectiveR =
+        node.id === FEATURED_CENTER_PLAYER_ID
+          ? Math.max(baseR * 2.15, 30 * invZoom)
+          : this.starNodeIds.has(node.id)
+            ? Math.max(baseR, 14 * invZoom)
+            : baseR;
       const r = effectiveR + hitToleranceWorld;
       const dx = world.x - px;
       const dy = world.y - py;
@@ -1922,6 +1963,16 @@ export class TeammateCanvasRenderer {
     this.scheduleRender();
   };
 
+  private readonly onDoubleClick = (event: MouseEvent): void => {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = event.clientX - rect.left;
+    const sy = event.clientY - rect.top;
+    if (this.hitTestNode(sx, sy) !== null || this.hitTestEdge(sx, sy) !== null) {
+      return;
+    }
+    this.fitAll(true);
+  };
+
   private bindEvents(): void {
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
     this.canvas.addEventListener("pointermove", this.onPointerMove);
@@ -1929,6 +1980,7 @@ export class TeammateCanvasRenderer {
     this.canvas.addEventListener("pointercancel", this.onPointerUp);
     this.canvas.addEventListener("pointerleave", this.onPointerLeave);
     this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    this.canvas.addEventListener("dblclick", this.onDoubleClick);
 
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(() => {
@@ -1945,5 +1997,6 @@ export class TeammateCanvasRenderer {
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.canvas.removeEventListener("wheel", this.onWheel);
+    this.canvas.removeEventListener("dblclick", this.onDoubleClick);
   }
 }

@@ -279,12 +279,70 @@ export function TransferArenaClient() {
     return set;
   }, [focusedPlayerId, playerTransfers, franchiseById]);
 
+  const clubCounterpartyFranchiseIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!focusedFranchiseId || !graph) {
+      return set;
+    }
+    set.add(focusedFranchiseId);
+    for (const tr of graph.transfers) {
+      if (!showStaffTransfers && tr.transferType === "staff") {
+        continue;
+      }
+      if (filterOnlyTopBid && !tr.isTopBid) {
+        continue;
+      }
+      if (selectedSeasonCodes.length > 0 && !selectedSeasonCodes.includes(tr.seasonCode)) {
+        continue;
+      }
+      if (
+        !tr.fromFranchiseId ||
+        !tr.toFranchiseId ||
+        tr.fromFranchiseId === tr.toFranchiseId ||
+        !franchiseById.has(tr.fromFranchiseId) ||
+        !franchiseById.has(tr.toFranchiseId)
+      ) {
+        continue;
+      }
+      if (tr.fromFranchiseId === focusedFranchiseId) {
+        if (clubFocusDirection === "all" || clubFocusDirection === "out") {
+          set.add(tr.toFranchiseId);
+        }
+      } else if (tr.toFranchiseId === focusedFranchiseId) {
+        if (clubFocusDirection === "all" || clubFocusDirection === "in") {
+          set.add(tr.fromFranchiseId);
+        }
+      }
+    }
+    return set;
+  }, [
+    focusedFranchiseId,
+    graph,
+    showStaffTransfers,
+    filterOnlyTopBid,
+    selectedSeasonCodes,
+    franchiseById,
+    clubFocusDirection,
+  ]);
+
   const collapsedVisibleFranchiseIds = useMemo(() => {
-    if (!collapseToFocusedLanes || !focusedPlayerId || playerCrossClubFranchiseIds.size === 0) {
+    if (!collapseToFocusedLanes) {
       return undefined;
     }
-    return [...playerCrossClubFranchiseIds];
-  }, [collapseToFocusedLanes, focusedPlayerId, playerCrossClubFranchiseIds]);
+    if (focusedPlayerId && playerCrossClubFranchiseIds.size > 0) {
+      return [...playerCrossClubFranchiseIds];
+    }
+    if (focusedFranchiseId && clubCounterpartyFranchiseIds.size > 1) {
+      return [...clubCounterpartyFranchiseIds];
+    }
+    return undefined;
+  }, [
+    collapseToFocusedLanes,
+    focusedPlayerId,
+    playerCrossClubFranchiseIds,
+    focusedFranchiseId,
+    clubCounterpartyFranchiseIds,
+  ]);
 
   const selectedFilterFranchiseIdSet = useMemo(
     () => new Set(selectedFranchiseIds),
@@ -327,7 +385,9 @@ export function TransferArenaClient() {
         selectedSeasonCodes.join(","),
         selectedFranchiseIds.join(","),
         clubFilterMode,
-        collapseToFocusedLanes ? (focusedPlayerId ?? "") : "",
+        collapseToFocusedLanes
+          ? `${focusedPlayerId ?? ""}:${focusedFranchiseId ?? ""}:${clubFocusDirection}`
+          : "",
       ].join("|"),
     [
       filterOnlyTopBid,
@@ -337,6 +397,8 @@ export function TransferArenaClient() {
       clubFilterMode,
       collapseToFocusedLanes,
       focusedPlayerId,
+      focusedFranchiseId,
+      clubFocusDirection,
     ],
   );
 
@@ -487,8 +549,13 @@ export function TransferArenaClient() {
 
     appliedSearchKeyRef.current = searchKey;
 
-    if (viewParam === "teammates" && !focusPlayerParam && !focusTeamParam) {
+    if (viewParam === "teammates") {
       setActiveView("teammates");
+      if (focusPlayerParam) {
+        setTeammateFocusSignal({ kind: "player", id: focusPlayerParam, nonce: Date.now() });
+      } else if (focusTeamParam) {
+        setTeammateFocusSignal({ kind: "franchise", id: focusTeamParam, nonce: Date.now() });
+      }
       return;
     }
 
@@ -556,15 +623,42 @@ export function TransferArenaClient() {
     setActiveView,
   ]);
 
-  // 8. Global ESC clears active view focus when command popover is closed
+  // 8. Global desktop keyboard shortcuts: ESC clears focus; R resets view; +/- zoom (when not typing)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const isEditable =
+        target !== null &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
       if (event.key === "Escape" && !isCommandOpen) {
         if (activeView === "timeline") {
           clearFocus();
         } else {
           clearTeammateFocus();
         }
+        return;
+      }
+
+      if (isEditable || isCommandOpen || activeView !== "timeline") {
+        return;
+      }
+
+      if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        rendererRef.current?.fitAll(true);
+      } else if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        rendererRef.current?.zoomBy(1.22);
+      } else if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        rendererRef.current?.zoomBy(0.82);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -661,6 +755,14 @@ export function TransferArenaClient() {
     ],
   );
 
+  const handleSwitchToTeammatesFocusPlayer = useCallback(
+    (playerId: string) => {
+      setActiveView("teammates");
+      setTeammateFocusSignal({ kind: "player", id: playerId, nonce: Date.now() });
+    },
+    [setActiveView],
+  );
+
   const handleNavigateFromMinimap = useCallback((nextCamera: CameraState, animated: boolean) => {
     rendererRef.current?.panToCameraState(nextCamera, animated);
   }, []);
@@ -710,6 +812,35 @@ export function TransferArenaClient() {
     }
     return { all, in: incoming, out: outgoing };
   }, [focusedFranchiseId, layout]);
+
+  const clubCrossClubTransfers = useMemo(() => {
+    if (!focusedFranchiseId || !layout) {
+      return [];
+    }
+    const list: GraphTransfer[] = [];
+    for (const edge of layout.edges) {
+      const isFrom = edge.fromFranchiseId === focusedFranchiseId;
+      const isTo = edge.toFranchiseId === focusedFranchiseId;
+      if (!isFrom && !isTo) {
+        continue;
+      }
+      if (clubFocusDirection === "in" && !isTo) {
+        continue;
+      }
+      if (clubFocusDirection === "out" && !isFrom) {
+        continue;
+      }
+      list.push(edge.transfer);
+    }
+    list.sort((a, b) => {
+      if (a.isTopBid !== b.isTopBid) {
+        return a.isTopBid ? -1 : 1;
+      }
+      const dateCmp = b.transferDate.localeCompare(a.transferDate);
+      return dateCmp !== 0 ? dateCmp : b.id - a.id;
+    });
+    return list;
+  }, [focusedFranchiseId, layout, clubFocusDirection]);
 
   const franchiseStats = useMemo(() => {
     if (!focusedFranchiseId || !graph) {
@@ -1031,6 +1162,7 @@ export function TransferArenaClient() {
             collapseToFocusedLanes={collapseToFocusedLanes}
             onToggleCollapseLanes={() => setCollapseToFocusedLanes(!collapseToFocusedLanes)}
             franchiseById={franchiseById}
+            playerById={playerById}
             franchiseTransferCount={franchiseStats.transfers}
             franchiseTopBidCount={franchiseStats.topBids}
             franchiseTopBidInCount={franchiseStats.topBidIn}
@@ -1038,8 +1170,11 @@ export function TransferArenaClient() {
             franchiseChampionshipCount={franchiseStats.championships}
             clubFocusDirection={clubFocusDirection}
             clubVisibleEdgeCounts={clubVisibleEdgeCounts}
+            clubCrossClubTransfers={clubCrossClubTransfers}
+            clubRelatedLaneCount={clubCounterpartyFranchiseIds.size}
             onChangeClubFocusDirection={setClubFocusDirection}
             onSelectTransfer={handleToggleSelectTransferFromCard}
+            onSwitchToTeammatesFocusPlayer={handleSwitchToTeammatesFocusPlayer}
             onClearFocus={clearFocus}
           />
 

@@ -157,8 +157,10 @@ export function TeammateDetailCard({
                       <PlayerAvatar
                         src={focusedPlayer.avatarUrl}
                         handle={focusedPlayer.handle}
+                        subtitle={focusedPlayer.realNameZh}
                         ringColor={displayClub?.brandColor ?? PEL_TOKENS.color.inkPrimary}
                         size={44}
+                        zoomable
                       />
                       {displayClub && (
                         <span className="absolute -right-1 -bottom-1 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-border-subtle bg-surface-elevated p-0.5">

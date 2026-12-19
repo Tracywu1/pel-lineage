@@ -2,7 +2,7 @@
 
 import {
   buildTeammateAdjacency,
-  type CameraState,
+  ForceSimulation,
   filterTeammateGraph,
   findShortestTeammatePath,
   formatCoStintEdgeBadge,
@@ -77,12 +77,16 @@ export function TeammateArenaView({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<TeammateCanvasRenderer | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const lastHandledCommandNonceRef = useRef<number | null>(null);
 
-  const [cameraState, setCameraState] = useState<CameraState>({ x: 0, y: 0, zoom: 1 });
+  const [zoomPercent, setZoomPercent] = useState(100);
   const [isSimulating, setIsSimulating] = useState(false);
   const [hoverNodeTip, setHoverNodeTip] = useState<HoverNodeTip | null>(null);
   const [hoverEdgeTip, setHoverEdgeTip] = useState<HoverEdgeTip | null>(null);
   const [hoveredCardEdgeId, setHoveredCardEdgeId] = useState<string | null>(null);
+  const [missingEntityNotice, setMissingEntityNotice] = useState<{ playerId: string } | null>(null);
+
+  const isCommandOpen = useCanvasStore((s) => s.isCommandOpen);
 
   const focusedPlayerId = useCanvasStore((s) => s.teammateFocusedPlayerId);
   const focusedFranchiseId = useCanvasStore((s) => s.teammateFocusedFranchiseId);
@@ -128,6 +132,10 @@ export function TeammateArenaView({
     return findShortestTeammatePath(fullAdjacency, pathSourcePlayerId, pathTargetPlayerId);
   }, [fullAdjacency, pathSourcePlayerId, pathTargetPlayerId]);
 
+  // Only depend on focusedPlayerId for subgraph construction when ego-network mode is actually ON,
+  // so clicking a player in full panorama never rebuilds displayGraph, restarts the Worker, or resets zoom.
+  const activeEgoPlayerId = egoMode ? focusedPlayerId : null;
+
   // 2. Filtered display subgraph (strength threshold + season/club scope + optional ego star view)
   const displayGraph = useMemo(() => {
     if (!graph) return null;
@@ -137,7 +145,7 @@ export function TeammateArenaView({
       minSharedSeasons,
       seasonCodes: selectedSeasonCodes,
       franchiseIds: selectedFranchiseIds,
-      egoPlayerId: egoMode && focusedPlayerId ? focusedPlayerId : null,
+      egoPlayerId: activeEgoPlayerId,
       preservePathNodeIds: preserveNodes,
       preservePathEdgeIds: preserveEdges,
     });
@@ -146,8 +154,7 @@ export function TeammateArenaView({
     minSharedSeasons,
     selectedSeasonCodes,
     selectedFranchiseIds,
-    egoMode,
-    focusedPlayerId,
+    activeEgoPlayerId,
     activePath,
   ]);
 
@@ -163,7 +170,7 @@ export function TeammateArenaView({
       `s:${minSharedSeasons}`,
       `sc:${[...selectedSeasonCodes].sort().join(",")}`,
       `fc:${[...selectedFranchiseIds].sort().join(",")}`,
-      `ego:${egoMode && focusedPlayerId ? focusedPlayerId : ""}`,
+      `ego:${activeEgoPlayerId ?? ""}`,
       `p:${pathKey}`,
       `n:${displayGraph.nodes.length}:e:${displayGraph.edges.length}`,
     ].join("|");
@@ -172,8 +179,7 @@ export function TeammateArenaView({
     minSharedSeasons,
     selectedSeasonCodes,
     selectedFranchiseIds,
-    egoMode,
-    focusedPlayerId,
+    activeEgoPlayerId,
     activePath,
   ]);
 
@@ -191,7 +197,8 @@ export function TeammateArenaView({
     const renderer = new TeammateCanvasRenderer({
       canvas,
       onCameraChange: (state) => {
-        setCameraState(state);
+        const nextPercent = Math.round(state.zoom * 100);
+        setZoomPercent((prev) => (prev === nextPercent ? prev : nextPercent));
       },
       onSelectNode: (node) => {
         setHoverNodeTip(null);
@@ -257,14 +264,76 @@ export function TeammateArenaView({
     }
 
     setIsSimulating(true);
-    const worker = new Worker(new URL("../../workers/force-layout.worker.ts", import.meta.url), {
-      type: "module",
-    });
-    workerRef.current = worker;
-
+    let disposed = false;
     let receivedFirstFrame = false;
+    let fallbackExecuted = false;
+
+    const workerNodes = displayGraph.nodes.map((n) => ({
+      id: n.id,
+      primaryFranchiseId: n.primaryFranchiseId,
+      teammateCount: n.teammateCount,
+      topBidCount: n.topBidCount,
+    }));
+    const workerEdges = displayGraph.edges.map((e) => ({
+      source: e.source,
+      target: e.target,
+      sharedSeasonsCount: e.sharedSeasonsCount,
+    }));
+
+    const runMainThreadFallback = () => {
+      if (disposed || fallbackExecuted || !rendererRef.current) {
+        return;
+      }
+      fallbackExecuted = true;
+      const sim = new ForceSimulation(workerNodes, workerEdges);
+      sim.tick(240);
+      const positions = sim.exportPositions();
+      setCachedPositions(layoutCacheKey, positions);
+      setIsSimulating(false);
+      rendererRef.current.updatePositions(positions, true);
+    };
+
+    let worker: Worker | null = null;
+    try {
+      worker = new Worker(new URL("../../workers/force-layout.worker.ts", import.meta.url), {
+        type: "module",
+      });
+      workerRef.current = worker;
+    } catch {
+      runMainThreadFallback();
+      return;
+    }
+
+    const watchdogId = window.setTimeout(() => {
+      if (!receivedFirstFrame && !disposed) {
+        worker?.terminate();
+        if (workerRef.current === worker) {
+          workerRef.current = null;
+        }
+        runMainThreadFallback();
+      }
+    }, 3500);
+
+    worker.onerror = () => {
+      window.clearTimeout(watchdogId);
+      if (workerRef.current === worker) {
+        workerRef.current = null;
+      }
+      runMainThreadFallback();
+    };
+
+    worker.onmessageerror = () => {
+      window.clearTimeout(watchdogId);
+      if (workerRef.current === worker) {
+        workerRef.current = null;
+      }
+      runMainThreadFallback();
+    };
 
     worker.onmessage = (event: MessageEvent<ForceWorkerOutMessage>) => {
+      if (disposed) {
+        return;
+      }
       const msg = event.data;
       if (!msg || !rendererRef.current) {
         return;
@@ -273,6 +342,7 @@ export function TeammateArenaView({
       const shouldAutoFit = !receivedFirstFrame;
       if (!receivedFirstFrame) {
         receivedFirstFrame = true;
+        window.clearTimeout(watchdogId);
       }
 
       if (msg.settled) {
@@ -285,29 +355,24 @@ export function TeammateArenaView({
 
     const initMessage: ForceWorkerInMessage = {
       type: "init",
-      nodes: displayGraph.nodes.map((n) => ({
-        id: n.id,
-        primaryFranchiseId: n.primaryFranchiseId,
-        teammateCount: n.teammateCount,
-        topBidCount: n.topBidCount,
-      })),
-      edges: displayGraph.edges.map((e) => ({
-        source: e.source,
-        target: e.target,
-        sharedSeasonsCount: e.sharedSeasonsCount,
-      })),
+      nodes: workerNodes,
+      edges: workerEdges,
     };
     worker.postMessage(initMessage);
 
     return () => {
-      try {
-        worker.postMessage({ type: "terminate" } satisfies ForceWorkerInMessage);
-      } catch {
-        // Ignore if already closed
-      }
-      worker.terminate();
-      if (workerRef.current === worker) {
-        workerRef.current = null;
+      disposed = true;
+      window.clearTimeout(watchdogId);
+      if (worker) {
+        try {
+          worker.postMessage({ type: "terminate" } satisfies ForceWorkerInMessage);
+        } catch {
+          // Ignore if already closed
+        }
+        worker.terminate();
+        if (workerRef.current === worker) {
+          workerRef.current = null;
+        }
       }
     };
   }, [displayGraph, layoutCacheKey]);
@@ -332,21 +397,43 @@ export function TeammateArenaView({
     }
   }, [activePath]);
 
-  // 7. Respond to Cmd+K entity selection signals from parent shell (relaxing filters if hidden)
+  // 7. Respond to Cmd+K entity selection signals from parent shell (once per nonce, relaxing filters if hidden)
   useEffect(() => {
     if (!focusCommandSignal || !graph || !displayGraph) {
       return;
     }
+    if (lastHandledCommandNonceRef.current === focusCommandSignal.nonce) {
+      return;
+    }
     if (focusCommandSignal.kind === "player") {
+      const existsInFullGraph = graph.nodes.some((n) => n.id === focusCommandSignal.id);
+      if (!existsInFullGraph) {
+        lastHandledCommandNonceRef.current = focusCommandSignal.nonce;
+        setMissingEntityNotice({ playerId: focusCommandSignal.id });
+        return;
+      }
+      setMissingEntityNotice(null);
       const visibleNow = displayGraph.nodes.some((n) => n.id === focusCommandSignal.id);
       focusTeammatePlayer(focusCommandSignal.id);
       if (!visibleNow) {
-        setTeammateMinSharedSeasons(1);
-        setTeammateEgoMode(false);
+        const hasRestrictiveFilters =
+          minSharedSeasons > 1 ||
+          selectedSeasonCodes.length > 0 ||
+          selectedFranchiseIds.length > 0 ||
+          egoMode;
+        if (hasRestrictiveFilters) {
+          resetTeammateFilters();
+          setTeammateMinSharedSeasons(1);
+          return;
+        }
+        lastHandledCommandNonceRef.current = focusCommandSignal.nonce;
         return;
       }
+      lastHandledCommandNonceRef.current = focusCommandSignal.nonce;
       rendererRef.current?.focusPlayerNeighborhood(focusCommandSignal.id, true);
     } else {
+      setMissingEntityNotice(null);
+      lastHandledCommandNonceRef.current = focusCommandSignal.nonce;
       focusTeammateFranchise(focusCommandSignal.id);
       const clubPlayerIds = displayGraph.nodes
         .filter(
@@ -363,11 +450,57 @@ export function TeammateArenaView({
     focusCommandSignal,
     graph,
     displayGraph,
+    minSharedSeasons,
+    selectedSeasonCodes.length,
+    selectedFranchiseIds.length,
+    egoMode,
     focusTeammatePlayer,
     focusTeammateFranchise,
+    resetTeammateFilters,
     setTeammateMinSharedSeasons,
-    setTeammateEgoMode,
   ]);
+
+  // 8. Auto-dismiss missing-entity toast after 6s
+  useEffect(() => {
+    if (!missingEntityNotice) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setMissingEntityNotice(null);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [missingEntityNotice]);
+
+  // 9. Desktop keyboard shortcuts for teammate canvas (R reset view, +/- zoom)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || isCommandOpen) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const isEditable =
+        target !== null &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isEditable) {
+        return;
+      }
+      if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        rendererRef.current?.fitAll(true);
+      } else if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        rendererRef.current?.zoomBy(1.22);
+      } else if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        rendererRef.current?.zoomBy(0.82);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isCommandOpen]);
 
   const handleFocusPlayerAndFly = useCallback(
     (playerId: string) => {
@@ -437,7 +570,6 @@ export function TeammateArenaView({
     return count;
   }, [focusedFranchiseId, displayGraph]);
 
-  const zoomPercent = Math.round(cameraState.zoom * 100);
   const isEmptyFiltered =
     !loading && !errorMessage && displayGraph !== null && displayGraph.nodes.length === 0;
 
@@ -576,8 +708,40 @@ export function TeammateArenaView({
         </div>
       )}
 
-      {/* Layer 4: Bottom-Left Clean Human-Readable Summary & Zoom Capsule */}
+      {/* Notice banner when Cmd+K picks a staff/non-roster member absent from teammate graph */}
+      {missingEntityNotice && (
+        <div
+          role="status"
+          className="pointer-events-auto absolute top-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 border border-border-strong bg-surface-elevated px-3.5 py-2 text-xs text-ink shadow-md"
+        >
+          <span>该成员暂无 PEL 选手大名单共事记录，未出现在队友关系图谱中。</span>
+          <button
+            type="button"
+            onClick={() => {
+              const targetId = missingEntityNotice.playerId;
+              setMissingEntityNotice(null);
+              onSwitchToTimelineFocusPlayer(targetId);
+            }}
+            className="shrink-0 cursor-pointer bg-ink px-2 py-1 font-mono text-[11px] font-semibold text-surface hover:opacity-90"
+          >
+            去转会图谱查看 →
+          </button>
+          <button
+            type="button"
+            onClick={() => setMissingEntityNotice(null)}
+            aria-label="关闭提示"
+            className="shrink-0 cursor-pointer font-mono text-ink-muted hover:text-ink"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Layer 4: Bottom-Left Clean Human-Readable Summary, Minimal Legend & Zoom Capsule */}
       <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex flex-col items-start gap-1.5">
+        <div className="border border-border-subtle bg-surface/85 px-2.5 py-1 font-mono text-[10px] text-ink-muted">
+          线粗 = 共事季数 · 环色 = 主属俱乐部 · 拖拽节点微调 · 双击空白 / R 复位
+        </div>
         {displayGraph && (
           <div className="flex items-center gap-2 border border-border-subtle bg-surface/90 px-2.5 py-1 font-mono text-[11px] text-ink-secondary tabular-nums">
             <span>

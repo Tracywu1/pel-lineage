@@ -41,8 +41,9 @@ function scoreNodeMatch(
   matchedAlias: string | null;
 } {
   if (queryNorm.length === 0) {
+    const pinnedBonus = node.id === "p_qzz_754a3056" ? 10_000 : 0;
     return {
-      score: node.topBidCount * 60 + node.teammateCount * 4 + node.seasonCount * 2,
+      score: pinnedBonus + node.topBidCount * 60 + node.teammateCount * 4 + node.seasonCount * 2,
       matchedAlias: null,
     };
   }
@@ -406,7 +407,7 @@ export function TeammatePathProbe({
             <PlayerPickerInput
               id="teammate-path-source"
               label="起点"
-              placeholder="搜 ID / 别名（如 伞兵 / Suk）"
+              placeholder="搜 ID / 别名（如 青稚 / Qzz）"
               selectedPlayer={sourceNode}
               nodes={nodes}
               franchiseById={franchiseById}
@@ -431,7 +432,7 @@ export function TeammatePathProbe({
             <PlayerPickerInput
               id="teammate-path-target"
               label="终点"
-              placeholder="搜 ID / 别名（如 诚c / 顾居居）"
+              placeholder="搜 ID / 别名（如 顾居居 / 领域 / 天宇）"
               selectedPlayer={targetNode}
               nodes={nodes}
               franchiseById={franchiseById}

@@ -38,7 +38,12 @@ export interface ForceSimulationOptions {
   velocityDecay?: number;
   /** Max displacement per tick to preserve numerical stability (default: 42) */
   maxSpeed?: number;
+  /** Optional featured player ID anchored at the constellation center (0, 0) */
+  centerNodeId?: string | null;
 }
+
+/** Featured player anchored at the enlarged C-position in the Teammate Relationship Graph (青稚) */
+export const FEATURED_CENTER_PLAYER_ID = "p_qzz_754a3056";
 
 interface IndexedEdge {
   sourceIdx: number;
@@ -217,6 +222,7 @@ export class ForceSimulation {
   private readonly alphaDecay: number;
   private readonly velocityDecay: number;
   private readonly maxSpeed: number;
+  private readonly centerNodeIndex: number;
 
   private alpha: number;
   private alphaTarget = 0;
@@ -241,6 +247,8 @@ export class ForceSimulation {
     this.alphaDecay = options?.alphaDecay ?? 0.022;
     this.velocityDecay = options?.velocityDecay ?? 0.42;
     this.maxSpeed = options?.maxSpeed ?? 42;
+    const centerNodeId =
+      options?.centerNodeId === undefined ? FEATURED_CENTER_PLAYER_ID : options.centerNodeId;
 
     this.nodeIds = new Array<string>(this.nodeCount);
     this.nodeIndexById = new Map<string, number>();
@@ -260,6 +268,7 @@ export class ForceSimulation {
     // Deterministic franchise sector clustering for initial placement
     const franchiseOrder: string[] = [];
     const franchiseSet = new Set<string>();
+    let resolvedCenterIdx = -1;
     for (let i = 0; i < nodes.length; i += 1) {
       const node = nodes[i];
       if (!node) {
@@ -267,8 +276,15 @@ export class ForceSimulation {
       }
       this.nodeIds[i] = node.id;
       this.nodeIndexById.set(node.id, i);
-      this.radii[i] = computeTeammateNodeRadius(node.teammateCount, node.topBidCount ?? 0);
-      this.masses[i] = 1 + Math.min(2.2, Math.sqrt(Math.max(1, node.teammateCount)) * 0.25);
+      const isCenterFeatured = centerNodeId !== null && node.id === centerNodeId;
+      if (isCenterFeatured) {
+        resolvedCenterIdx = i;
+      }
+      const baseRadius = computeTeammateNodeRadius(node.teammateCount, node.topBidCount ?? 0);
+      this.radii[i] = isCenterFeatured ? Math.max(baseRadius * 2.1, 28) : baseRadius;
+      this.masses[i] = isCenterFeatured
+        ? 3.4
+        : 1 + Math.min(2.2, Math.sqrt(Math.max(1, node.teammateCount)) * 0.25);
 
       const sectorKey = node.primaryFranchiseId ?? "__free_agent__";
       if (!franchiseSet.has(sectorKey)) {
@@ -276,6 +292,7 @@ export class ForceSimulation {
         franchiseOrder.push(sectorKey);
       }
     }
+    this.centerNodeIndex = resolvedCenterIdx;
     franchiseOrder.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
     const sectorIndexByFranchise = new Map<string, number>();
@@ -296,6 +313,15 @@ export class ForceSimulation {
       if (!node) {
         continue;
       }
+      if (i === this.centerNodeIndex) {
+        this.hasClusterAnchor[i] = 1;
+        this.anchorX[i] = 0;
+        this.anchorY[i] = 0;
+        this.x[i] = 0;
+        this.y[i] = 0;
+        continue;
+      }
+
       const sectorKey = node.primaryFranchiseId ?? "__free_agent__";
       const sectorIdx = sectorIndexByFranchise.get(sectorKey) ?? 0;
       const localOrder = countInSector[sectorIdx] ?? 0;
@@ -718,6 +744,13 @@ export class ForceSimulation {
       }
       const px = this.x[i] ?? 0;
       const py = this.y[i] ?? 0;
+      if (i === this.centerNodeIndex) {
+        // Keep featured C-position player firmly anchored near the visual center (0, 0)
+        const cPull = Math.min(0.65, 0.34 * Math.max(alpha, 0.15));
+        this.vx[i] = (this.vx[i] ?? 0) - px * cPull;
+        this.vy[i] = (this.vy[i] ?? 0) - py * cPull;
+        continue;
+      }
       let dvx = -px * centerK;
       let dvy = -py * centerK;
       if (this.hasClusterAnchor[i] === 1) {

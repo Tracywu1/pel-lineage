@@ -33,6 +33,7 @@ interface FocusDetailCardProps {
   collapseToFocusedLanes: boolean;
   onToggleCollapseLanes: () => void;
   franchiseById: ReadonlyMap<string, GraphFranchise>;
+  playerById: ReadonlyMap<string, GraphPlayer>;
   franchiseTransferCount: number;
   franchiseTopBidCount: number;
   franchiseTopBidInCount: number;
@@ -40,8 +41,11 @@ interface FocusDetailCardProps {
   franchiseChampionshipCount: number;
   clubFocusDirection: ClubFocusDirection;
   clubVisibleEdgeCounts: { all: number; in: number; out: number };
+  clubCrossClubTransfers: readonly GraphTransfer[];
+  clubRelatedLaneCount: number;
   onChangeClubFocusDirection: (direction: ClubFocusDirection) => void;
   onSelectTransfer: (transferId: number, playerId: string) => void;
+  onSwitchToTeammatesFocusPlayer?: (playerId: string) => void;
   onClearFocus: () => void;
 }
 
@@ -59,6 +63,7 @@ export function FocusDetailCard({
   collapseToFocusedLanes,
   onToggleCollapseLanes,
   franchiseById,
+  playerById,
   franchiseTransferCount,
   franchiseTopBidCount,
   franchiseTopBidInCount,
@@ -66,8 +71,11 @@ export function FocusDetailCard({
   franchiseChampionshipCount,
   clubFocusDirection,
   clubVisibleEdgeCounts,
+  clubCrossClubTransfers,
+  clubRelatedLaneCount,
   onChangeClubFocusDirection,
   onSelectTransfer,
+  onSwitchToTeammatesFocusPlayer,
   onClearFocus,
 }: FocusDetailCardProps) {
   const cardRef = useRef<HTMLElement | null>(null);
@@ -82,6 +90,15 @@ export function FocusDetailCard({
   }
 
   const activeTransfer = selectedTransfer ?? playerTransfers[0] ?? null;
+  const isCrossClubOnCanvas = (tr: GraphTransfer) =>
+    Boolean(
+      tr.fromFranchiseId &&
+        tr.toFranchiseId &&
+        tr.fromFranchiseId !== tr.toFranchiseId &&
+        franchiseById.has(tr.fromFranchiseId) &&
+        franchiseById.has(tr.toFranchiseId),
+    );
+  const activeIsCrossClub = activeTransfer ? isCrossClubOnCanvas(activeTransfer) : false;
   const fromClub = activeTransfer?.fromFranchiseId
     ? (franchiseById.get(activeTransfer.fromFranchiseId) ?? null)
     : null;
@@ -200,8 +217,10 @@ export function FocusDetailCard({
                     <PlayerAvatar
                       src={focusedPlayer.avatarUrl}
                       handle={focusedPlayer.currentHandle}
+                      subtitle={focusedPlayer.realNameZh}
                       ringColor={playerClub?.brandColor ?? PEL_TOKENS.color.inkPrimary}
                       size={42}
+                      zoomable
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -359,6 +378,11 @@ export function FocusDetailCard({
                         信源链接 ↗
                       </a>
                     )}
+                    {!activeIsCrossClub && (
+                      <p className="font-mono text-[10px] leading-snug text-ink-muted">
+                        此条为单端入队/离队档案记录，转会画布仅绘制俱乐部间跨队弧线。
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <p className="border-y border-border-subtle py-2 text-xs text-ink-muted">
@@ -396,6 +420,7 @@ export function FocusDetailCard({
                           }).label;
                         const isExplicitlySelected = selectedTransfer?.id === tr.id;
                         const isPreviewCurrent = !selectedTransfer && activeTransfer?.id === tr.id;
+                        const onCanvas = isCrossClubOnCanvas(tr);
                         const selectedBg = tr.isTopBid
                           ? PEL_TOKENS.color.accentMarquee
                           : PEL_TOKENS.color.inkPrimary;
@@ -405,9 +430,11 @@ export function FocusDetailCard({
                             type="button"
                             onClick={() => onSelectTransfer(tr.id, focusedPlayer.id)}
                             title={
-                              isExplicitlySelected
-                                ? "再次点击取消单笔锁定，恢复全生涯等权高亮"
-                                : "点击高亮锁定这一笔转会轨道"
+                              !onCanvas
+                                ? "单端入队/离队档案记录（画布无跨队连线），点击查看详情"
+                                : isExplicitlySelected
+                                  ? "再次点击取消单笔锁定，恢复全生涯等权高亮"
+                                  : "点击高亮锁定这一笔转会轨道"
                             }
                             style={
                               isExplicitlySelected
@@ -419,7 +446,9 @@ export function FocusDetailCard({
                                 ? "font-semibold"
                                 : isPreviewCurrent
                                   ? "border border-border-strong bg-surface-muted text-ink"
-                                  : "bg-surface text-ink-secondary hover:bg-surface-muted"
+                                  : onCanvas
+                                    ? "bg-surface text-ink-secondary hover:bg-surface-muted"
+                                    : "bg-surface/60 text-ink-muted hover:bg-surface-muted"
                             }`}
                           >
                             <span className="truncate font-medium">
@@ -428,6 +457,17 @@ export function FocusDetailCard({
                                 : `${fLabel} → ${tLabel}`}
                             </span>
                             <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
+                              {!onCanvas && (
+                                <span
+                                  className={`px-1 py-0.25 text-[9px] leading-none ${
+                                    isExplicitlySelected
+                                      ? "bg-white/20 text-white"
+                                      : "border border-border-subtle bg-surface-elevated text-ink-muted"
+                                  }`}
+                                >
+                                  仅档案
+                                </span>
+                              )}
                               {tr.isTopBid && (
                                 <span
                                   className="inline-block h-1.5 w-1.5 rounded-full"
@@ -469,23 +509,34 @@ export function FocusDetailCard({
                   </button>
                 )}
 
-                <div className="flex items-center gap-2 pt-0.5">
-                  <Link
-                    href={`/players/${focusedPlayer.id}`}
-                    className="flex-1 bg-ink px-3 py-1.5 text-center text-xs font-semibold text-surface transition-opacity hover:opacity-90"
-                  >
-                    {focusedPlayer.primaryRole === "player"
-                      ? "查看选手完整档案 →"
-                      : "查看成员完整档案 →"}
-                  </Link>
-                  {(toClub ?? fromClub) && (
-                    <Link
-                      href={`/teams/${(toClub ?? fromClub)?.id}`}
-                      className="border border-border-default bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-border-strong"
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  {focusedPlayer.primaryRole === "player" && onSwitchToTeammatesFocusPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => onSwitchToTeammatesFocusPlayer(focusedPlayer.id)}
+                      className="w-full cursor-pointer border border-border-strong bg-surface px-3 py-1.5 text-center text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
                     >
-                      {(toClub ?? fromClub)?.canonicalCode}
-                    </Link>
+                      在队友关系图谱中查看 TA 的队友圈 →
+                    </button>
                   )}
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/players/${focusedPlayer.id}`}
+                      className="flex-1 bg-ink px-3 py-1.5 text-center text-xs font-semibold text-surface transition-opacity hover:opacity-90"
+                    >
+                      {focusedPlayer.primaryRole === "player"
+                        ? "查看选手完整档案 →"
+                        : "查看成员完整档案 →"}
+                    </Link>
+                    {(toClub ?? fromClub) && (
+                      <Link
+                        href={`/teams/${(toClub ?? fromClub)?.id}`}
+                        className="border border-border-default bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-border-strong"
+                      >
+                        {(toClub ?? fromClub)?.canonicalCode}
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </>
             ) : focusedFranchise ? (
@@ -603,6 +654,89 @@ export function FocusDetailCard({
                     </span>
                   </div>
                 </div>
+
+                {clubCrossClubTransfers.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <div className="font-mono text-[10px] tracking-wider text-ink-muted uppercase">
+                      当前视图跨队变动（共 {clubCrossClubTransfers.length} 笔 · 标王置顶）
+                    </div>
+                    <div
+                      data-no-drag="true"
+                      className="flex max-h-36 flex-col gap-1 overflow-y-auto pr-0.5"
+                    >
+                      {clubCrossClubTransfers.map((tr) => {
+                        const isIncoming = tr.toFranchiseId === focusedFranchise.id;
+                        const counterpartyId = isIncoming ? tr.fromFranchiseId : tr.toFranchiseId;
+                        const counterparty = counterpartyId
+                          ? franchiseById.get(counterpartyId)
+                          : undefined;
+                        const member = playerById.get(tr.playerId);
+                        return (
+                          <button
+                            key={tr.id}
+                            type="button"
+                            onClick={() => onSelectTransfer(tr.id, tr.playerId)}
+                            title="点击定位并锁定该笔跨队转会轨道"
+                            className="flex cursor-pointer items-center justify-between gap-2 bg-surface px-2 py-1 text-left text-[11px] text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span
+                                className={`shrink-0 px-1 py-0.25 font-mono text-[9px] leading-none font-bold ${
+                                  isIncoming
+                                    ? "bg-ink text-surface"
+                                    : "border border-border-strong text-ink"
+                                }`}
+                              >
+                                {isIncoming ? "入" : "出"}
+                              </span>
+                              <span className="truncate font-semibold text-ink">
+                                {member?.currentHandle ?? tr.playerId}
+                              </span>
+                              {counterparty && (
+                                <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                                  {isIncoming
+                                    ? `← ${counterparty.canonicalCode}`
+                                    : `→ ${counterparty.canonicalCode}`}
+                                </span>
+                              )}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
+                              {tr.isTopBid && (
+                                <span
+                                  className="inline-block h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
+                                />
+                              )}
+                              <span>{tr.transferDate.slice(0, 7)}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {clubRelatedLaneCount > 1 && (
+                  <button
+                    type="button"
+                    onClick={onToggleCollapseLanes}
+                    aria-pressed={collapseToFocusedLanes}
+                    className={`flex w-full cursor-pointer items-center justify-between border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                      collapseToFocusedLanes
+                        ? "border-border-strong bg-ink text-surface"
+                        : "border-border-default bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
+                    }`}
+                  >
+                    <span>
+                      {collapseToFocusedLanes
+                        ? `已收拢交易对手泳道（${clubRelatedLaneCount} 队）`
+                        : `收拢交易对手泳道（仅看 ${clubRelatedLaneCount} 队）`}
+                    </span>
+                    <span className="text-[10px] opacity-80">
+                      {collapseToFocusedLanes ? "恢复" : "收拢"}
+                    </span>
+                  </button>
+                )}
 
                 <Link
                   href={`/teams/${focusedFranchise.id}`}

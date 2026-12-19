@@ -247,7 +247,7 @@ export function TimelineFilterPopovers({
             type="text"
             value={clubQuery}
             onChange={(e) => setClubQuery(e.target.value)}
-            placeholder="输入俱乐部简称或名称过滤（如 JDG / WBG / 4AM）..."
+            placeholder="输入俱乐部简称或名称过滤（如 Tianba / 天霸）..."
             className="mb-2 w-full border border-border-default bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-subtle focus:border-border-strong focus:outline-none"
           />
 
