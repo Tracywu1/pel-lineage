@@ -45,6 +45,17 @@ export {
   packForceGraphBuffers,
 } from "./force-layout.js";
 export {
+  buildEdgePositionQuadtree,
+  buildNodePositionQuadtree,
+  computePathEdgeBadgePlacement,
+  computePositionsBounds,
+  ForceCanvasRenderer,
+  type ForceLayeredCaches,
+  type ForcePureRenderInput,
+  type ForceRendererOptions,
+  renderForceFrame,
+} from "./force-renderer.js";
+export {
   buildDoubleBufferedInitPayload,
   createForceWorkerHandler,
   DoubleBufferSwapper,
@@ -77,6 +88,12 @@ export {
   type ViewportInsets,
   worldToMinimap,
 } from "./minimap.js";
+export {
+  buildCameraCacheKey,
+  OffscreenLayerCache,
+  type OffscreenLayerStats,
+  type OffscreenSurfaceHandle,
+} from "./offscreen-layers.js";
 export {
   expandRect,
   type LabelCandidate,
@@ -117,6 +134,14 @@ export {
   hitTestTimelineEdge,
   projectLaneOverlays,
 } from "./timeline-layout.js";
+export {
+  collectVisibleTimelineEdges,
+  renderTimelineFrame,
+  TimelineCanvasRenderer,
+  type TimelineLayeredCaches,
+  type TimelinePureRenderInput,
+  type TimelineRendererOptions,
+} from "./timeline-renderer.js";
 export {
   type Canvas2DContextLike,
   type ForceClusterWatermarkStyle,
