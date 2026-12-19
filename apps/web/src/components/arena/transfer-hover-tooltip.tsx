@@ -2,7 +2,7 @@
 
 import type { Point2D } from "@pel/graph-engine";
 import { formatSeasonLabel, type GraphFranchise, PEL_TOKENS } from "@pel/shared";
-import type { TimelineTransferEdgeLayout } from "@/adapters/_legacy-bridge";
+import type { PelTimelineEdgeLayout } from "@/adapters/pel-graph-adapter";
 import {
   formatTransferFeeDisplay,
   formatTransferType,
@@ -13,7 +13,7 @@ import {
 } from "@/lib/format";
 
 interface TransferHoverTooltipProps {
-  edge: TimelineTransferEdgeLayout | null;
+  edge: PelTimelineEdgeLayout | null;
   screenPos: Point2D | null;
   viewportWidth: number;
   viewportHeight: number;
@@ -38,35 +38,36 @@ export function TransferHoverTooltip({
     return null;
   }
 
-  const fromClub = edge.fromFranchiseId ? franchiseById.get(edge.fromFranchiseId) : null;
-  const toClub = edge.toFranchiseId ? franchiseById.get(edge.toFranchiseId) : null;
+  const { transfer, player } = edge.meta;
+  const fromClub = edge.fromLaneId ? franchiseById.get(edge.fromLaneId) : null;
+  const toClub = edge.toLaneId ? franchiseById.get(edge.toLaneId) : null;
   const fromFallback = !fromClub
     ? resolveTransferEndpointDisplay({
         direction: "from",
-        externalTeam: edge.transfer.fromExternalTeam,
-        transferType: edge.transfer.transferType,
+        externalTeam: transfer.fromExternalTeam,
+        transferType: transfer.transferType,
       })
     : null;
   const toFallback = !toClub
     ? resolveTransferEndpointDisplay({
         direction: "to",
-        externalTeam: edge.transfer.toExternalTeam,
-        transferType: edge.transfer.transferType,
+        externalTeam: transfer.toExternalTeam,
+        transferType: transfer.transferType,
       })
     : null;
 
-  const playerHandle = edge.player?.currentHandle ?? edge.transfer.playerId;
+  const playerHandle = player?.currentHandle ?? transfer.playerId;
   const feeText = formatTransferFeeDisplay({
-    feeCny: edge.transfer.feeCny,
-    transferType: edge.transfer.transferType,
-    isTopBid: edge.transfer.isTopBid,
+    feeCny: transfer.feeCny,
+    transferType: transfer.transferType,
+    isTopBid: transfer.isTopBid,
   });
-  const isHighValue = isHighValueNonTopBid(edge.transfer.isTopBid, edge.transfer.feeCny);
+  const isHighValue = isHighValueNonTopBid(transfer.isTopBid, transfer.feeCny);
   const showNote = shouldShowFeeSourceNote({
-    feeSource: edge.transfer.feeSource,
-    feeCny: edge.transfer.feeCny,
-    isTopBid: edge.transfer.isTopBid,
-    feeSourceNote: edge.transfer.feeSourceNote,
+    feeSource: transfer.feeSource,
+    feeCny: transfer.feeCny,
+    isTopBid: transfer.isTopBid,
+    feeSourceNote: transfer.feeSourceNote,
   });
 
   const clampedX = Math.max(12, Math.min(viewportWidth - TOOLTIP_WIDTH_EST - 12, screenPos.x + 14));
@@ -82,7 +83,7 @@ export function TransferHoverTooltip({
       style={{
         left: clampedX,
         top: clampedY,
-        borderColor: edge.transfer.isTopBid
+        borderColor: transfer.isTopBid
           ? PEL_TOKENS.color.accentMarquee
           : PEL_TOKENS.color.borderStrong,
       }}
@@ -91,7 +92,7 @@ export function TransferHoverTooltip({
         <span className="truncate text-xs font-extrabold tracking-tight text-ink">
           {playerHandle}
         </span>
-        {edge.transfer.isTopBid ? (
+        {transfer.isTopBid ? (
           <span
             className="shrink-0 px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase"
             style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
@@ -113,23 +114,22 @@ export function TransferHoverTooltip({
 
       <div className="mt-1 flex items-center justify-between gap-3 border-t border-border-subtle pt-1 font-mono text-[10px] tabular-nums">
         <span className="truncate text-ink-muted">
-          {formatSeasonLabel(edge.transfer.seasonCode)} ·{" "}
-          {formatTransferType(edge.transfer.transferType)}
+          {formatSeasonLabel(transfer.seasonCode)} · {formatTransferType(transfer.transferType)}
         </span>
         <span className="flex shrink-0 items-center gap-1">
           <span
             className="font-bold"
             style={{
-              color: edge.transfer.isTopBid
+              color: transfer.isTopBid
                 ? PEL_TOKENS.color.accentMarquee
-                : edge.transfer.feeCny
+                : transfer.feeCny
                   ? PEL_TOKENS.color.inkPrimary
                   : PEL_TOKENS.color.inkMuted,
             }}
           >
             {feeText}
           </span>
-          {isCommunityReportedFee(edge.transfer.feeSource, edge.transfer.feeCny) && (
+          {isCommunityReportedFee(transfer.feeSource, transfer.feeCny) && (
             <span className="border border-border-default bg-surface-muted px-1 py-0.25 text-[8px] font-semibold text-ink-secondary">
               媒报
             </span>
@@ -137,9 +137,9 @@ export function TransferHoverTooltip({
         </span>
       </div>
 
-      {showNote && edge.transfer.feeSourceNote && (
+      {showNote && transfer.feeSourceNote && (
         <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-ink-muted">
-          {edge.transfer.feeSourceNote}
+          {transfer.feeSourceNote}
         </p>
       )}
     </div>

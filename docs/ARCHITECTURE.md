@@ -55,23 +55,23 @@
 
 ## 4. Monorepo 单向依赖拓扑
 
-项目采用 `pnpm workspace` + `Turborepo` 管理，依赖流向严格单向，**严禁循环引用**：
+项目采用 `pnpm workspace` + `Turborepo` 管理，依赖流向严格单向，**严禁循环引用**（详见 [ADR-001](ADR/001-graph-engine-decoupling.md)）：
 
 ```text
-packages/shared
-   ▲          ▲
-   │          │
-packages/db   packages/graph-engine
-   ▲          ▲
-   └────┬─────┘
-        │
-  ┌─────┴──────────┐
-  │                │
-apps/agent-server  apps/web
+packages/shared        packages/graph-engine (0 runtime deps, 100% domain-free)
+       ▲                         ▲
+       │                         │
+packages/db                      │
+       ▲                         │
+       └──────────┬──────────────┘
+                  │
+        ┌─────────┴──────────┐
+        │                    │
+ apps/agent-server        apps/web (adapters/pel-graph-adapter.ts)
 ```
 
-- **依赖方向**：`packages/shared` ← (`packages/db`, `packages/graph-engine`) ← (`apps/agent-server`, `apps/web`)。
-- **图谱引擎纯净性铁律**：`packages/graph-engine` 必须保持纯 TypeScript 无框架实现，**严禁引入 `react`、`react-dom`、`next` 或任何 DOM UI 框架**，确保其可在浏览器 Canvas2D、Web Worker 与 Node.js 单测环境中独立运行。
+- **依赖方向**：`packages/shared` ← `packages/db` ← (`apps/agent-server`, `apps/web`)；`packages/graph-engine` 独立零依赖 ← (`apps/agent-server`, `apps/web`)。
+- **图谱引擎纯净性铁律**：`packages/graph-engine` 必须保持 100% 领域无关、框架无关的纯 TypeScript 实现，**严禁引入 `react`、`react-dom`、`next`、`@pel/shared` 或任何业务包/领域词**，通过泛型 `metadata` + `StyleResolver` + 回调接口由上层 Adapter 注入业务逻辑，确保其可在浏览器 Canvas2D、Web Worker 与 Node.js 单测环境中独立运行与独立打包发布（ESM/CJS + `.d.ts`，`sideEffects: false`）。
 
 ---
 

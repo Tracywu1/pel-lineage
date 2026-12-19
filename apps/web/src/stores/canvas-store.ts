@@ -1,6 +1,6 @@
 import type { CameraState } from "@pel/graph-engine";
 import { create } from "zustand";
-import type { ClubFilterMode, ClubFocusDirection } from "@/adapters/_legacy-bridge";
+import type { ClubFilterMode, ClubFocusDirection } from "@/adapters/pel-graph-adapter";
 
 export type ArenaViewMode = "timeline" | "teammates";
 

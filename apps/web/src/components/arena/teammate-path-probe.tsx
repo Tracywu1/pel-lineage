@@ -8,7 +8,7 @@ import {
   type TeammateGraphNode,
 } from "@pel/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { TeammateShortestPathResult } from "@/adapters/_legacy-bridge";
+import type { PelShortestPathResult } from "@/adapters/pel-graph-adapter";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
 import { useDraggableCard } from "./use-draggable-card";
@@ -19,7 +19,7 @@ interface TeammatePathProbeProps {
   franchiseById: ReadonlyMap<string, FranchiseSummary>;
   sourcePlayerId: string | null;
   targetPlayerId: string | null;
-  activePath: TeammateShortestPathResult | null;
+  activePath: PelShortestPathResult | null;
   onSelectSource: (playerId: string | null) => void;
   onSelectTarget: (playerId: string | null) => void;
   onSwap: () => void;
