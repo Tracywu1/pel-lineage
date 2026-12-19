@@ -4,7 +4,6 @@ import {
   type CameraState,
   LANE_HEADER_WIDTH,
   LANE_HEIGHT,
-  LANE_PITCH,
   RULER_HEIGHT,
   type TimelineLaneLayout,
 } from "@pel/graph-engine";
@@ -14,6 +13,7 @@ import { TeamCrest } from "@/components/team-crest";
 
 interface TeamSwimlaneRailProps {
   lanes: readonly TimelineLaneLayout[];
+  lanePitch: number;
   camera: CameraState;
   hasActiveFocus: boolean;
   relatedFranchiseIds: ReadonlySet<string>;
@@ -28,6 +28,7 @@ interface TeamSwimlaneRailProps {
  */
 export function TeamSwimlaneRail({
   lanes,
+  lanePitch,
   camera,
   hasActiveFocus,
   relatedFranchiseIds,
@@ -35,8 +36,8 @@ export function TeamSwimlaneRail({
   focusedFranchiseId,
   onFocusFranchise,
 }: TeamSwimlaneRailProps) {
-  const scaledPitch = Math.floor(LANE_PITCH * camera.zoom);
-  const cardHeight = Math.max(20, Math.min(LANE_HEIGHT - 6, scaledPitch - 2));
+  const scaledPitch = Math.floor(lanePitch * camera.zoom);
+  const cardHeight = Math.max(20, Math.min(LANE_HEIGHT - 4, scaledPitch - 2));
   const compact = cardHeight < 34;
   const crestSize = cardHeight < 24 ? Math.max(14, cardHeight - 6) : PEL_TOKENS.geometry.crestSize;
 

@@ -226,7 +226,7 @@ export function TeammateDetailCard({
                   onClick={() => onSwitchToTimelineFocusPlayer(focusedPlayer.id)}
                   className="w-full cursor-pointer bg-ink px-3 py-1.5 text-center text-xs font-semibold text-surface transition-opacity hover:opacity-90"
                 >
-                  切回流动轨道聚焦此人 →
+                  切回转会流动图谱聚焦此人 →
                 </button>
                 <Link
                   href={`/players/${focusedPlayer.id}`}

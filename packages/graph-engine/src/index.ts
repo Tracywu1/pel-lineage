@@ -60,6 +60,7 @@ export {
   LANE_HEIGHT,
   LANE_PITCH,
   type LayoutFilterOptions,
+  type LayoutViewportSize,
   RULER_HEIGHT,
   SEASON_COLUMN_WIDTH,
   TIMELINE_END_PADDING_X,

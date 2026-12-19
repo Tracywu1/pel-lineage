@@ -42,6 +42,7 @@ export function TransferArenaClient() {
   const pendingFocusRef = useRef<{ kind: "player" | "franchise"; id: string } | null>(null);
   const hasFittedOnceRef = useRef(false);
   const lastFilterSignatureRef = useRef<string | null>(null);
+  const lastViewportKeyRef = useRef<string | null>(null);
 
   // Cached transfer graph dataset
   const [graph, setGraph] = useState<TransferGraphResponse | null>(null);
@@ -250,19 +251,38 @@ export function TransferArenaClient() {
     return set;
   }, [selectedTransfer, focusedPlayerId, playerTransfers, focusedPlayer]);
 
+  const playerCrossClubFranchiseIds = useMemo(() => {
+    const set = new Set<string>();
+    if (focusedPlayerId) {
+      for (const tr of playerTransfers) {
+        if (
+          tr.fromFranchiseId &&
+          tr.toFranchiseId &&
+          tr.fromFranchiseId !== tr.toFranchiseId &&
+          franchiseById.has(tr.fromFranchiseId) &&
+          franchiseById.has(tr.toFranchiseId)
+        ) {
+          set.add(tr.fromFranchiseId);
+          set.add(tr.toFranchiseId);
+        }
+      }
+    }
+    return set;
+  }, [focusedPlayerId, playerTransfers, franchiseById]);
+
   const collapsedVisibleFranchiseIds = useMemo(() => {
-    if (!collapseToFocusedLanes || !focusedPlayerId || playerRelatedFranchiseIds.size === 0) {
+    if (!collapseToFocusedLanes || !focusedPlayerId || playerCrossClubFranchiseIds.size === 0) {
       return undefined;
     }
-    return [...playerRelatedFranchiseIds];
-  }, [collapseToFocusedLanes, focusedPlayerId, playerRelatedFranchiseIds]);
+    return [...playerCrossClubFranchiseIds];
+  }, [collapseToFocusedLanes, focusedPlayerId, playerCrossClubFranchiseIds]);
 
   const selectedFilterFranchiseIdSet = useMemo(
     () => new Set(selectedFranchiseIds),
     [selectedFranchiseIds],
   );
 
-  // 3. Build deterministic spatiotemporal layout (with season/club filters, Barycenter & spreading)
+  // 3. Build deterministic viewport-adaptive layout (cross-club arcs only, auto-hiding empty lanes)
   const layout = useMemo(() => {
     if (!graph) {
       return null;
@@ -275,6 +295,7 @@ export function TransferArenaClient() {
       franchiseIds: selectedFranchiseIds,
       clubFilterMode,
       visibleFranchiseIds: collapsedVisibleFranchiseIds,
+      viewport: viewportSize,
       minYear: 2021,
     });
   }, [
@@ -286,17 +307,22 @@ export function TransferArenaClient() {
     selectedFranchiseIds,
     clubFilterMode,
     collapsedVisibleFranchiseIds,
+    viewportSize,
   ]);
 
   const filterSignature = useMemo(
     () =>
       [
+        filterOnlyTopBid ? "top" : "all",
+        showStaffTransfers ? "staff" : "player",
         selectedSeasonCodes.join(","),
         selectedFranchiseIds.join(","),
         clubFilterMode,
         collapseToFocusedLanes ? (focusedPlayerId ?? "") : "",
       ].join("|"),
     [
+      filterOnlyTopBid,
+      showStaffTransfers,
       selectedSeasonCodes,
       selectedFranchiseIds,
       clubFilterMode,
@@ -391,12 +417,16 @@ export function TransferArenaClient() {
       return;
     }
 
+    const viewportKey = `${viewportSize.width}x${viewportSize.height}`;
     const shouldInitialFit = !hasFittedOnceRef.current;
     const filterChanged =
       lastFilterSignatureRef.current !== null && lastFilterSignatureRef.current !== filterSignature;
+    const viewportChanged =
+      lastViewportKeyRef.current !== null && lastViewportKeyRef.current !== viewportKey;
     lastFilterSignatureRef.current = filterSignature;
+    lastViewportKeyRef.current = viewportKey;
 
-    renderer.setLayout(layout, shouldInitialFit);
+    renderer.setLayout(layout, shouldInitialFit || viewportChanged);
     if (shouldInitialFit) {
       hasFittedOnceRef.current = true;
     }
@@ -412,10 +442,10 @@ export function TransferArenaClient() {
       return;
     }
 
-    if (filterChanged && !shouldInitialFit) {
+    if (filterChanged && !shouldInitialFit && !viewportChanged) {
       renderer.fitAll(true);
     }
-  }, [activeView, layout, filterSignature]);
+  }, [activeView, layout, filterSignature, viewportSize.width, viewportSize.height]);
 
   // 6. Sync highlight state to Timeline Canvas2D renderer & clear stale hover tooltips on focus change
   useEffect(() => {
@@ -758,7 +788,7 @@ export function TransferArenaClient() {
                   : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
               }`}
             >
-              时空流动轨道
+              转会流动图谱
             </button>
             <button
               type="button"
@@ -821,7 +851,7 @@ export function TransferArenaClient() {
                   : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
               }`}
             >
-              {showStaffTransfers ? "已含赛训/状态" : "仅看选手流动"}
+              {showStaffTransfers ? "已含赛训转会" : "仅看选手转会"}
             </button>
 
             {laneOpt && (
@@ -852,7 +882,7 @@ export function TransferArenaClient() {
           {/* Layer 1: Full-viewport Canvas2D Transfer Graph */}
           <canvas
             ref={canvasRef}
-            aria-label="PEL 时空流动谱系画布"
+            aria-label="PEL 转会流动图谱画布"
             className="block h-full w-full touch-none"
           />
 
@@ -860,6 +890,7 @@ export function TransferArenaClient() {
           {layout && (
             <TeamSwimlaneRail
               lanes={layout.lanes}
+              lanePitch={layout.lanePitch}
               camera={camera}
               hasActiveFocus={hasActiveFocus}
               relatedFranchiseIds={relatedFranchiseIds}
@@ -875,7 +906,7 @@ export function TransferArenaClient() {
             focusedFranchise={focusedFranchise}
             selectedTransfer={selectedTransfer}
             playerTransfers={playerTransfers}
-            playerRelatedLaneCount={playerRelatedFranchiseIds.size}
+            playerRelatedLaneCount={playerCrossClubFranchiseIds.size}
             collapseToFocusedLanes={collapseToFocusedLanes}
             onToggleCollapseLanes={() => setCollapseToFocusedLanes(!collapseToFocusedLanes)}
             franchiseById={franchiseById}

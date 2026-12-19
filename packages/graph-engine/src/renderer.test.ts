@@ -387,4 +387,83 @@ describe("LOD resolution, fee formatting, viewport culling & label placement", (
     });
     expect(clubInHit?.edge.transfer.id).toBe(2);
   });
+
+  it("excludes single-ended stubs, hides 0-transfer lanes, and adapts spacing to viewport", () => {
+    const graph = createSampleGraph();
+    // Add an extra club with only single-ended debut + release transfers (0 cross-club transfers)
+    graph.franchises.push({
+      id: "f-empty",
+      canonicalCode: "EMPTY",
+      canonicalNameZh: "空队",
+      canonicalNameEn: "Empty Club",
+      logoUrl: "/logos/empty.png",
+      brandColor: "#64748B",
+      homeCity: null,
+      isActive: false,
+      liquipediaPage: "Empty_Club",
+      foundedDate: null,
+    });
+    graph.transfers.push(
+      {
+        id: 10,
+        playerId: "p-chengc",
+        fromFranchiseId: null,
+        toFranchiseId: "f-empty",
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2022-03-01",
+        rawDateText: "2022-03-01",
+        datePrecision: "day",
+        seasonCode: "2022-Spring",
+        windowType: "spring",
+        transferType: "debut_join",
+        roleFrom: null,
+        roleTo: "player",
+        feeCny: null,
+        feeSource: "undisclosed",
+        feeSourceNote: null,
+        isTopBid: false,
+        sourceUrl: null,
+        notes: null,
+      },
+      {
+        id: 11,
+        playerId: "p-chengc",
+        fromFranchiseId: "f-empty",
+        toFranchiseId: null,
+        fromExternalTeam: null,
+        toExternalTeam: null,
+        transferDate: "2022-04-01",
+        rawDateText: "2022-04-01",
+        datePrecision: "day",
+        seasonCode: "2022-Spring",
+        windowType: "spring",
+        transferType: "release",
+        roleFrom: "player",
+        roleTo: null,
+        feeCny: null,
+        feeSource: "undisclosed",
+        feeSourceNote: null,
+        isTopBid: false,
+        sourceUrl: null,
+        notes: null,
+      },
+    );
+
+    const layout = buildTimelineLayout(graph, {
+      viewport: { width: 1440, height: 860 },
+    });
+
+    // Only the 2 cross-club edges remain; single-ended stubs & empty club lane are hidden
+    expect(layout.edges.map((e) => e.transfer.id)).toEqual([1, 2]);
+    expect(layout.lanes.some((l) => l.franchiseId === "f-empty")).toBe(false);
+
+    // Viewport-adaptive spacing widens columns & pitches beyond base 176px / 56px for compact subsets
+    const singleSeasonLayout = buildTimelineLayout(graph, {
+      seasonCodes: ["2022-Spring"],
+      viewport: { width: 1440, height: 860 },
+    });
+    expect(singleSeasonLayout.seasonColumnWidth).toBeGreaterThan(176);
+    expect(singleSeasonLayout.lanePitch).toBeGreaterThan(56);
+  });
 });

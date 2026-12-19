@@ -1133,11 +1133,12 @@ export class TimelineCanvasRenderer {
     if (!lane) {
       return false;
     }
+    const verticalHalfSpan = Math.max(140, this.layout.lanePitch * 2.4);
     const bounds: WorldBounds = {
       minX: this.layout.bounds.minX,
       maxX: this.layout.bounds.maxX,
-      minY: Math.max(0, lane.centerY - 140),
-      maxY: lane.centerY + 140,
+      minY: Math.max(0, lane.centerY - verticalHalfSpan),
+      maxY: lane.centerY + verticalHalfSpan,
     };
     this.focusBounds(bounds, animated);
     return true;
