@@ -466,4 +466,57 @@ describe("LOD resolution, fee formatting, viewport culling & label placement", (
     expect(singleSeasonLayout.seasonColumnWidth).toBeGreaterThan(176);
     expect(singleSeasonLayout.lanePitch).toBeGreaterThan(56);
   });
+
+  it("distinguishes the explicitly selected transfer from sibling transfers of the same player", () => {
+    const graph = createSampleGraph();
+    // Give ChengC a second cross-club transfer in 2022-Summer so he has 2 career arcs
+    graph.transfers.push({
+      id: 3,
+      playerId: "p-chengc",
+      fromFranchiseId: "f-c",
+      toFranchiseId: "f-d",
+      fromExternalTeam: null,
+      toExternalTeam: null,
+      transferDate: "2022-06-15",
+      rawDateText: "2022-06-15",
+      datePrecision: "day",
+      seasonCode: "2022-Summer",
+      windowType: "summer",
+      transferType: "permanent",
+      roleFrom: "player",
+      roleTo: "player",
+      feeCny: null,
+      feeSource: "undisclosed",
+      feeSourceNote: null,
+      isTopBid: false,
+      sourceUrl: null,
+      notes: null,
+    });
+
+    const layout = buildTimelineLayout(graph, { optimizeLaneOrder: false });
+    const labels = buildAndResolveEdgeLabels(
+      layout.edges,
+      { x: 200, y: 0, zoom: 1.0 },
+      1,
+      {
+        focusedPlayerId: "p-chengc",
+        focusedFranchiseId: null,
+        selectedTransferId: 3,
+        hoveredTransferId: null,
+      },
+      null,
+      1280,
+      720,
+    );
+
+    const selectedLabel = labels.find((l) => l.meta.edge.transfer.id === 3);
+    const siblingLabel = labels.find((l) => l.meta.edge.transfer.id === 1);
+    expect(selectedLabel?.meta.isSelected).toBe(true);
+    expect(selectedLabel?.meta.isSecondaryCareer).toBe(false);
+    expect(selectedLabel?.meta.text).toBe("▸ 2022 夏");
+
+    expect(siblingLabel?.meta.isSelected).toBe(false);
+    expect(siblingLabel?.meta.isSecondaryCareer).toBe(true);
+    expect(siblingLabel?.meta.text).toBe("2022 春 · ¥1,178万");
+  });
 });

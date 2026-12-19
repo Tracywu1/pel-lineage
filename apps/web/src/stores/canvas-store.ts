@@ -34,6 +34,7 @@ export interface CanvasStoreState {
   setClubFocusDirection: (direction: ClubFocusDirection) => void;
   setCollapseToFocusedLanes: (value: boolean) => void;
   selectTransfer: (transferId: number, playerId: string) => void;
+  toggleSelectTransfer: (transferId: number, playerId: string) => void;
   clearFocus: () => void;
   setCamera: (camera: CameraState) => void;
   setFilterOnlyTopBid: (value: boolean) => void;
@@ -133,6 +134,24 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
       clubFocusDirection: "all",
     }),
 
+  toggleSelectTransfer: (transferId, playerId) =>
+    set((state) => {
+      if (state.selectedTransferId === transferId && state.focusedPlayerId === playerId) {
+        return {
+          selectedTransferId: null,
+          focusedPlayerId: playerId,
+          focusedFranchiseId: null,
+          clubFocusDirection: "all",
+        };
+      }
+      return {
+        selectedTransferId: transferId,
+        focusedPlayerId: playerId,
+        focusedFranchiseId: null,
+        clubFocusDirection: "all",
+      };
+    }),
+
   clearFocus: () =>
     set({
       focusedPlayerId: null,
@@ -194,6 +213,7 @@ export const useCanvasStore = create<CanvasStoreState>((set) => ({
       selectedSeasonCodes: [],
       selectedFranchiseIds: [],
       clubFilterMode: "involving",
+      filterOnlyTopBid: false,
       collapseToFocusedLanes: false,
     }),
 

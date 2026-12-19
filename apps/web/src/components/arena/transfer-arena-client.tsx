@@ -89,6 +89,7 @@ export function TransferArenaClient() {
   const setClubFocusDirection = useCanvasStore((s) => s.setClubFocusDirection);
   const setCollapseToFocusedLanes = useCanvasStore((s) => s.setCollapseToFocusedLanes);
   const selectTransfer = useCanvasStore((s) => s.selectTransfer);
+  const toggleSelectTransfer = useCanvasStore((s) => s.toggleSelectTransfer);
   const clearFocus = useCanvasStore((s) => s.clearFocus);
   const clearTeammateFocus = useCanvasStore((s) => s.clearTeammateFocus);
   const setCamera = useCanvasStore((s) => s.setCamera);
@@ -735,12 +736,18 @@ export function TransferArenaClient() {
 
   const zoomPercent = Math.round(camera.zoom * 100);
   const laneOpt = layout?.laneOptimization ?? null;
-  const activeCrossings = laneOpt
-    ? optimizeLaneOrder
-      ? laneOpt.optimizedCrossings
-      : laneOpt.originalCrossings
-    : 0;
   const crossingReductionRounded = laneOpt ? Math.round(laneOpt.reductionPercent) : 0;
+
+  const selectedTransferEndpoints = useMemo(() => {
+    if (!selectedTransfer) {
+      return null;
+    }
+    return {
+      fromFranchiseId: selectedTransfer.fromFranchiseId,
+      toFranchiseId: selectedTransfer.toFranchiseId,
+      isTopBid: selectedTransfer.isTopBid,
+    };
+  }, [selectedTransfer]);
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-canvas text-ink select-none">
@@ -814,6 +821,7 @@ export function TransferArenaClient() {
                 selectedSeasonCodes={selectedSeasonCodes}
                 selectedFranchiseIds={selectedFranchiseIds}
                 clubFilterMode={clubFilterMode}
+                hasExtraFilters={filterOnlyTopBid}
                 onToggleSeason={toggleSeasonFilter}
                 onClearSeasons={clearSeasonFilter}
                 onToggleFranchise={toggleFranchiseFilter}
@@ -827,17 +835,32 @@ export function TransferArenaClient() {
               type="button"
               onClick={() => setFilterOnlyTopBid(!filterOnlyTopBid)}
               aria-pressed={filterOnlyTopBid}
-              title="仅筛选各官方赛季最高成交价或官方认证当期标王（含未公开具体金额的认证标王）"
+              title="仅展示各官方赛季最高成交价或官方认证当期标王（含未公开具体金额的认证标王）"
+              style={
+                filterOnlyTopBid
+                  ? {
+                      backgroundColor: PEL_TOKENS.color.accentMarquee,
+                      borderColor: PEL_TOKENS.color.accentMarquee,
+                    }
+                  : undefined
+              }
               className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors ${
                 filterOnlyTopBid
-                  ? "border-border-strong bg-surface-elevated text-ink"
-                  : "border-border-default bg-surface/90 text-ink-secondary hover:border-border-strong"
+                  ? "text-white"
+                  : "border-border-default bg-surface/90 text-ink-secondary hover:border-border-strong hover:text-ink"
               }`}
             >
-              <span
-                className="inline-block h-2 w-2 rounded-full"
-                style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
-              />
+              {filterOnlyTopBid ? (
+                <span aria-hidden="true" className="font-mono text-[11px] leading-none">
+                  ✓
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2 w-2 rounded-full"
+                  style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
+                />
+              )}
               <span>仅看标王</span>
             </button>
 
@@ -845,32 +868,63 @@ export function TransferArenaClient() {
               type="button"
               onClick={() => setShowStaffTransfers(!showStaffTransfers)}
               aria-pressed={showStaffTransfers}
-              className={`cursor-pointer border px-2.5 py-1 text-xs font-medium transition-colors ${
+              title="默认仅展示选手跨队转会，勾选后追加教练、经理、分析师等赛训跨队变动"
+              className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors ${
                 showStaffTransfers
-                  ? "border-border-strong bg-surface-elevated text-ink"
-                  : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
+                  ? "border-border-strong bg-ink text-surface"
+                  : "border-border-default bg-surface/90 text-ink-secondary hover:border-border-strong hover:text-ink"
               }`}
             >
-              {showStaffTransfers ? "已含赛训转会" : "仅看选手转会"}
+              <span
+                aria-hidden="true"
+                className={`flex h-3 w-3 items-center justify-center border font-mono text-[9px] leading-none ${
+                  showStaffTransfers
+                    ? "border-surface/70 bg-surface text-ink"
+                    : "border-border-strong/50 bg-transparent text-transparent"
+                }`}
+              >
+                ✓
+              </span>
+              <span>含赛训</span>
             </button>
 
             {laneOpt && (
-              <button
-                type="button"
-                onClick={() => setOptimizeLaneOrder(!optimizeLaneOrder)}
-                aria-pressed={optimizeLaneOrder}
-                title={`Barycenter 泳道重排：原始交叉 ${laneOpt.originalCrossings} → 优化交叉 ${laneOpt.optimizedCrossings}（下降 ${laneOpt.reductionPercent.toFixed(1)}%）`}
-                className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-semibold transition-colors tabular-nums ${
-                  optimizeLaneOrder
-                    ? "border-border-strong bg-surface-elevated text-ink"
-                    : "border-border-default bg-surface/90 text-ink-muted hover:border-border-strong hover:text-ink"
-                }`}
-              >
-                <span>优化排序 (交叉 -{crossingReductionRounded}%)</span>
-                <span className="font-mono text-[10px] font-medium text-ink-muted">
-                  {activeCrossings}
-                </span>
-              </button>
+              <>
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-default" />
+                <fieldset
+                  aria-label="俱乐部泳道排序方式"
+                  title={`泳道智能重排：跨队连线交叉数 ${laneOpt.originalCrossings} → ${laneOpt.optimizedCrossings}（减少 ${crossingReductionRounded}%）`}
+                  className="m-0 flex items-center border border-border-default bg-surface/90 p-0.5 text-xs"
+                >
+                  <span className="px-1.5 font-mono text-[10px] font-medium text-ink-muted">
+                    泳道
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOptimizeLaneOrder(true)}
+                    aria-pressed={optimizeLaneOrder}
+                    className={`cursor-pointer px-2 py-0.5 font-semibold transition-colors ${
+                      optimizeLaneOrder
+                        ? "bg-ink text-surface"
+                        : "text-ink-secondary hover:text-ink"
+                    }`}
+                  >
+                    少交叉
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOptimizeLaneOrder(false)}
+                    aria-pressed={!optimizeLaneOrder}
+                    className={`cursor-pointer px-2 py-0.5 font-semibold transition-colors ${
+                      !optimizeLaneOrder
+                        ? "bg-ink text-surface"
+                        : "text-ink-secondary hover:text-ink"
+                    }`}
+                  >
+                    默认
+                  </button>
+                </fieldset>
+              </>
             )}
           </div>
         )}
@@ -896,6 +950,7 @@ export function TransferArenaClient() {
               relatedFranchiseIds={relatedFranchiseIds}
               selectedFilterFranchiseIds={selectedFilterFranchiseIdSet}
               focusedFranchiseId={focusedFranchiseId}
+              selectedTransferEndpoints={selectedTransferEndpoints}
               onFocusFranchise={handleFocusFranchise}
             />
           )}
@@ -918,7 +973,7 @@ export function TransferArenaClient() {
             clubFocusDirection={clubFocusDirection}
             clubVisibleEdgeCounts={clubVisibleEdgeCounts}
             onChangeClubFocusDirection={setClubFocusDirection}
-            onSelectTransfer={selectTransfer}
+            onSelectTransfer={toggleSelectTransfer}
             onClearFocus={clearFocus}
           />
 

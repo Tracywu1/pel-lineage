@@ -12,6 +12,7 @@ interface TimelineFilterPopoversProps {
   selectedSeasonCodes: readonly string[];
   selectedFranchiseIds: readonly string[];
   clubFilterMode: ClubFilterMode;
+  hasExtraFilters?: boolean;
   onToggleSeason: (seasonCode: string) => void;
   onClearSeasons: () => void;
   onToggleFranchise: (franchiseId: string) => void;
@@ -32,6 +33,7 @@ export function TimelineFilterPopovers({
   selectedSeasonCodes,
   selectedFranchiseIds,
   clubFilterMode,
+  hasExtraFilters = false,
   onToggleSeason,
   onClearSeasons,
   onToggleFranchise,
@@ -108,7 +110,8 @@ export function TimelineFilterPopovers({
     return `俱乐部 (${selectedFranchiseIds.length})`;
   }, [selectedFranchiseIds, franchises]);
 
-  const hasAnyFilter = selectedSeasonCodes.length > 0 || selectedFranchiseIds.length > 0;
+  const hasAnyFilter =
+    selectedSeasonCodes.length > 0 || selectedFranchiseIds.length > 0 || hasExtraFilters;
   const canToggleBetweenMode = selectedFranchiseIds.length >= 2;
 
   return (

@@ -78,6 +78,8 @@ export interface CanvasEdgeLabelMeta {
   text: string;
   isTopBid: boolean;
   isActive: boolean;
+  isSelected: boolean;
+  isSecondaryCareer: boolean;
 }
 
 /**
@@ -268,6 +270,8 @@ export function buildAndResolveEdgeLabels(
     highlight.focusedPlayerId !== null ||
     highlight.focusedFranchiseId !== null ||
     highlight.selectedTransferId !== null;
+  const hasSelectedPlayerTransfer =
+    highlight.focusedPlayerId !== null && highlight.selectedTransferId !== null;
 
   for (let i = 0; i < visibleEdges.length; i += 1) {
     const edge = visibleEdges[i];
@@ -278,6 +282,7 @@ export function buildAndResolveEdgeLabels(
     const isSelected = highlight.selectedTransferId === edge.transfer.id;
     const isFocusedPlayer =
       highlight.focusedPlayerId !== null && edge.transfer.playerId === highlight.focusedPlayerId;
+    const isSecondaryCareer = hasSelectedPlayerTransfer && isFocusedPlayer && !isSelected;
     const isInFocusedClub =
       highlight.focusedFranchiseId !== null &&
       isEdgeInClubFocus(edge, highlight.focusedFranchiseId, highlight.clubFocusDirection ?? "all");
@@ -316,13 +321,18 @@ export function buildAndResolveEdgeLabels(
       continue;
     }
 
-    const text = buildEdgeLabelText(edge, { playerFocusMode: isFocusedPlayer });
+    const baseText = buildEdgeLabelText(edge, { playerFocusMode: isFocusedPlayer });
+    const text = isSelected ? `▸ ${baseText}` : baseText;
     const width = estimateLabelWidth(text, ctx);
 
-    // Deterministic priority: Selected/Hovered > Focused Player > Top-Bid Marquee > Fee-disclosed / Recent > Standard
+    // Deterministic priority: Selected > Hovered > Focused Player > Secondary Career > Top-Bid > Fee > Standard
     let priority = 100 + edge.seasonIndex * 4;
-    if (isSelected || isHovered) {
+    if (isSelected) {
+      priority = 1100;
+    } else if (isHovered) {
       priority = 1000;
+    } else if (isSecondaryCareer) {
+      priority = 780 + edge.seasonIndex * 3;
     } else if (isFocusedPlayer || isHoveredPlayer) {
       priority = 820 + edge.seasonIndex * 3;
     } else if (isTopBid) {
@@ -345,6 +355,8 @@ export function buildAndResolveEdgeLabels(
         text,
         isTopBid,
         isActive,
+        isSelected,
+        isSecondaryCareer,
       },
     });
   }
@@ -399,8 +411,19 @@ function strokeBezierEdge(
   invZoom: number,
   emphasized: boolean,
   lineDash?: number[],
+  selectedStyle = false,
 ): void {
   const { x0, y0, cx1, cy1, cx2, cy2, x1, y1 } = edge.curve;
+
+  // Sharp solid white cutout backing for the single selected transfer (schematic contrast, no blur/glow)
+  if (selectedStyle) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+    ctx.strokeStyle = PEL_TOKENS.color.surfaceElevated;
+    ctx.lineWidth = lineWidth + 3.2 * invZoom;
+    ctx.stroke();
+  }
 
   ctx.beginPath();
   ctx.moveTo(x0, y0);
@@ -416,7 +439,7 @@ function strokeBezierEdge(
   }
 
   if (drawArrow) {
-    drawDirectionArrowhead(ctx, edge, color, invZoom, emphasized);
+    drawDirectionArrowhead(ctx, edge, color, invZoom, emphasized || selectedStyle);
   }
 
   if (!drawDots) {
@@ -424,23 +447,40 @@ function strokeBezierEdge(
   }
 
   const radius =
-    (emphasized
-      ? PEL_TOKENS.geometry.nodeRadiusActive * 0.72
-      : PEL_TOKENS.geometry.nodeRadius * 0.58) * invZoom;
+    (selectedStyle
+      ? PEL_TOKENS.geometry.nodeRadiusActive * 0.96
+      : emphasized
+        ? PEL_TOKENS.geometry.nodeRadiusActive * 0.72
+        : PEL_TOKENS.geometry.nodeRadius * 0.58) * invZoom;
 
-  // Departure anchor: hollow ring
+  // Departure anchor: hollow ring (double high-contrast ring when selected)
   if (edge.fromFranchiseId !== null) {
+    if (selectedStyle) {
+      ctx.beginPath();
+      ctx.arc(x0, y0, radius + 2.4 * invZoom, 0, Math.PI * 2);
+      ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+      ctx.fill();
+    }
     ctx.beginPath();
     ctx.arc(x0, y0, radius, 0, Math.PI * 2);
     ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
     ctx.fill();
-    ctx.lineWidth = Math.max(1.1 * invZoom, lineWidth * 0.75);
+    ctx.lineWidth = Math.max(1.1 * invZoom, lineWidth * 0.72);
     ctx.strokeStyle = color;
     ctx.stroke();
   }
 
-  // Arrival anchor: solid dot
+  // Arrival anchor: solid dot (crisp white outer collar + primary dot when selected)
   if (edge.toFranchiseId !== null) {
+    if (selectedStyle) {
+      ctx.beginPath();
+      ctx.arc(x1, y1, radius + 2.4 * invZoom, 0, Math.PI * 2);
+      ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+      ctx.fill();
+      ctx.lineWidth = 1.4 * invZoom;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.arc(x1, y1, radius, 0, Math.PI * 2);
     ctx.fillStyle = color;
@@ -453,6 +493,7 @@ function drawPlayerStintLinks(
   layout: TimelineLayoutResult,
   playerId: string,
   invZoom: number,
+  muted = false,
 ): void {
   const playerEdges = layout.edges
     .filter((e) => e.transfer.playerId === playerId)
@@ -466,8 +507,8 @@ function drawPlayerStintLinks(
   }
 
   ctx.save();
-  ctx.strokeStyle = PEL_TOKENS.color.inkSecondary;
-  ctx.lineWidth = 1.5 * invZoom;
+  ctx.strokeStyle = muted ? PEL_TOKENS.color.borderDefault : PEL_TOKENS.color.inkSecondary;
+  ctx.lineWidth = (muted ? 1.2 : 1.5) * invZoom;
   ctx.setLineDash([5 * invZoom, 4 * invZoom]);
 
   for (let i = 0; i < playerEdges.length - 1; i += 1) {
@@ -513,7 +554,21 @@ function drawPlacedLabels(
     const rw = Math.round(width);
     const rh = Math.round(height);
 
-    if (meta.isActive && meta.isTopBid) {
+    if (meta.isSelected) {
+      ctx.fillStyle = meta.isTopBid
+        ? PEL_TOKENS.color.accentMarquee
+        : PEL_TOKENS.color.accentPrimary;
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = PEL_TOKENS.color.surfaceElevated;
+      ctx.strokeRect(rx - 0.5, ry - 0.5, rw + 1, rh + 1);
+      ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+    } else if (meta.isSecondaryCareer) {
+      ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = meta.isTopBid ? "rgba(255, 69, 26, 0.55)" : PEL_TOKENS.color.borderDefault;
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.fillStyle = PEL_TOKENS.color.inkSecondary;
+    } else if (meta.isActive && meta.isTopBid) {
       ctx.fillStyle = PEL_TOKENS.color.accentMarquee;
       ctx.fillRect(rx, ry, rw, rh);
       ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
@@ -728,33 +783,50 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
     }
 
     // Pass 3: Career continuity rails for focused or hovered player
+    const hasSelectedPlayerTransfer =
+      highlight.focusedPlayerId !== null && highlight.selectedTransferId !== null;
     const activeTrailPlayerId = highlight.focusedPlayerId ?? hoveredPlayerId;
     if (activeTrailPlayerId) {
-      drawPlayerStintLinks(ctx, layout, activeTrailPlayerId, invZoom);
+      drawPlayerStintLinks(ctx, layout, activeTrailPlayerId, invZoom, hasSelectedPlayerTransfer);
     }
 
-    // Pass 4: Active / focused / hovered edges on top
+    // Pass 4: Active / focused / hovered edges on top (with selected transfer always drawn topmost)
     const isClubFocusMode =
       highlight.focusedFranchiseId !== null && highlight.focusedPlayerId === null;
+    let selectedActiveEdge: TimelineTransferEdgeLayout | null = null;
+
     for (let i = 0; i < activeEdges.length; i += 1) {
       const edge = activeEdges[i];
       if (!edge) {
         continue;
       }
-      const isSelected = highlight.selectedTransferId === edge.transfer.id;
+      if (highlight.selectedTransferId === edge.transfer.id) {
+        selectedActiveEdge = edge;
+        continue;
+      }
       const isHovered = highlight.hoveredTransferId === edge.transfer.id;
+      const isSecondaryCareerEdge =
+        hasSelectedPlayerTransfer && edge.transfer.playerId === highlight.focusedPlayerId;
       const isClubOutgoingOnly =
         isClubFocusMode &&
         edge.fromFranchiseId === highlight.focusedFranchiseId &&
         edge.toFranchiseId !== highlight.focusedFranchiseId;
-      const color = edge.transfer.isTopBid
-        ? PEL_TOKENS.color.accentMarquee
-        : isClubOutgoingOnly
-          ? PEL_TOKENS.color.inkMuted
-          : PEL_TOKENS.color.edgeActive;
+      const color = isSecondaryCareerEdge
+        ? edge.transfer.isTopBid
+          ? "rgba(255, 69, 26, 0.42)"
+          : isHovered
+            ? PEL_TOKENS.color.inkSecondary
+            : PEL_TOKENS.color.inkMuted
+        : edge.transfer.isTopBid
+          ? PEL_TOKENS.color.accentMarquee
+          : isClubOutgoingOnly
+            ? PEL_TOKENS.color.inkMuted
+            : PEL_TOKENS.color.edgeActive;
       const lineDash = isClubOutgoingOnly ? [6 * invZoom, 4 * invZoom] : undefined;
-      const baseWidth = isSelected
-        ? PEL_TOKENS.geometry.edgeWidthActive + 0.85
+      const baseWidth = isSecondaryCareerEdge
+        ? isHovered
+          ? 2.2
+          : 1.6
         : isHovered
           ? PEL_TOKENS.geometry.edgeWidthActive + 0.55
           : edge.transfer.isTopBid
@@ -770,8 +842,28 @@ export function renderTimelineFrame(input: PureRenderFrameInput): FrameMetrics {
         true,
         drawActiveArrows,
         invZoom,
-        true,
+        !isSecondaryCareerEdge,
         lineDash,
+        false,
+      );
+    }
+
+    if (selectedActiveEdge) {
+      const selectedColor = selectedActiveEdge.transfer.isTopBid
+        ? PEL_TOKENS.color.accentMarquee
+        : PEL_TOKENS.color.accentPrimary;
+      const selectedWidth = (PEL_TOKENS.geometry.edgeWidthActive + 1.45) * invZoom;
+      strokeBezierEdge(
+        ctx,
+        selectedActiveEdge,
+        selectedColor,
+        selectedWidth,
+        true,
+        true,
+        invZoom,
+        true,
+        undefined,
+        true,
       );
     }
 

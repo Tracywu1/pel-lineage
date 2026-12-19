@@ -394,26 +394,48 @@ export function FocusDetailCard({
                             externalTeam: tr.toExternalTeam,
                             transferType: tr.transferType,
                           }).label;
-                        const isCurrent = activeTransfer?.id === tr.id;
+                        const isExplicitlySelected = selectedTransfer?.id === tr.id;
+                        const isPreviewCurrent = !selectedTransfer && activeTransfer?.id === tr.id;
+                        const selectedBg = tr.isTopBid
+                          ? PEL_TOKENS.color.accentMarquee
+                          : PEL_TOKENS.color.accentPrimary;
                         return (
                           <button
                             key={tr.id}
                             type="button"
                             onClick={() => onSelectTransfer(tr.id, focusedPlayer.id)}
+                            title={
+                              isExplicitlySelected
+                                ? "再次点击取消单笔锁定，恢复全生涯等权高亮"
+                                : "点击高亮锁定这一笔转会轨道"
+                            }
+                            style={
+                              isExplicitlySelected
+                                ? { backgroundColor: selectedBg, color: "#FFFFFF" }
+                                : undefined
+                            }
                             className={`flex cursor-pointer items-center justify-between gap-2 px-2 py-1 text-left text-[11px] transition-colors ${
-                              isCurrent
-                                ? "bg-ink text-surface"
-                                : "bg-surface text-ink-secondary hover:bg-surface-muted"
+                              isExplicitlySelected
+                                ? "font-semibold"
+                                : isPreviewCurrent
+                                  ? "border border-border-strong bg-surface-muted text-ink"
+                                  : "bg-surface text-ink-secondary hover:bg-surface-muted"
                             }`}
                           >
                             <span className="truncate font-medium">
-                              {fLabel} → {tLabel}
+                              {isExplicitlySelected
+                                ? `▸ ${fLabel} → ${tLabel}`
+                                : `${fLabel} → ${tLabel}`}
                             </span>
                             <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
                               {tr.isTopBid && (
                                 <span
                                   className="inline-block h-1.5 w-1.5 rounded-full"
-                                  style={{ backgroundColor: PEL_TOKENS.color.accentMarquee }}
+                                  style={{
+                                    backgroundColor: isExplicitlySelected
+                                      ? "#FFFFFF"
+                                      : PEL_TOKENS.color.accentMarquee,
+                                  }}
                                 />
                               )}
                               <span>{tr.transferDate.slice(0, 7)}</span>

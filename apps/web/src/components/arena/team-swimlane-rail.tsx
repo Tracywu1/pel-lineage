@@ -11,6 +11,12 @@ import { PEL_TOKENS } from "@pel/shared";
 import { ClubName } from "@/components/club-name";
 import { TeamCrest } from "@/components/team-crest";
 
+interface SelectedTransferEndpoints {
+  fromFranchiseId: string | null;
+  toFranchiseId: string | null;
+  isTopBid: boolean;
+}
+
 interface TeamSwimlaneRailProps {
   lanes: readonly TimelineLaneLayout[];
   lanePitch: number;
@@ -19,6 +25,7 @@ interface TeamSwimlaneRailProps {
   relatedFranchiseIds: ReadonlySet<string>;
   selectedFilterFranchiseIds: ReadonlySet<string>;
   focusedFranchiseId: string | null;
+  selectedTransferEndpoints?: SelectedTransferEndpoints | null;
   onFocusFranchise: (franchiseId: string) => void;
 }
 
@@ -34,6 +41,7 @@ export function TeamSwimlaneRail({
   relatedFranchiseIds,
   selectedFilterFranchiseIds,
   focusedFranchiseId,
+  selectedTransferEndpoints,
   onFocusFranchise,
 }: TeamSwimlaneRailProps) {
   const scaledPitch = Math.floor(lanePitch * camera.zoom);
@@ -63,10 +71,24 @@ export function TeamSwimlaneRail({
 
           const isRelated = !hasActiveFocus || relatedFranchiseIds.has(lane.franchiseId);
           const isFilterSelected = selectedFilterFranchiseIds.has(lane.franchiseId);
-          const isStrong =
-            (hasActiveFocus && relatedFranchiseIds.has(lane.franchiseId)) ||
-            (!hasActiveFocus && isFilterSelected);
+          const isSelectedFrom =
+            selectedTransferEndpoints !== null &&
+            selectedTransferEndpoints !== undefined &&
+            selectedTransferEndpoints.fromFranchiseId === lane.franchiseId;
+          const isSelectedTo =
+            selectedTransferEndpoints !== null &&
+            selectedTransferEndpoints !== undefined &&
+            selectedTransferEndpoints.toFranchiseId === lane.franchiseId;
+          const hasSelectedTransfer =
+            selectedTransferEndpoints !== null && selectedTransferEndpoints !== undefined;
+          const isStrong = hasSelectedTransfer
+            ? isSelectedFrom || isSelectedTo
+            : (hasActiveFocus && relatedFranchiseIds.has(lane.franchiseId)) ||
+              (!hasActiveFocus && isFilterSelected);
           const isPrimaryFocus = focusedFranchiseId === lane.franchiseId;
+          const endpointAccentColor = selectedTransferEndpoints?.isTopBid
+            ? PEL_TOKENS.color.accentMarquee
+            : PEL_TOKENS.color.accentPrimary;
 
           return (
             <div
@@ -99,7 +121,7 @@ export function TeamSwimlaneRail({
                     : undefined
                 }
               >
-                <span className="chamfer-sm-inner flex h-full w-full items-center justify-between gap-2 px-2.5">
+                <span className="chamfer-sm-inner flex h-full w-full items-center justify-between gap-1.5 px-2.5">
                   <span className="flex min-w-0 items-center gap-2">
                     <TeamCrest
                       src={lane.franchise.logoUrl}
@@ -114,6 +136,24 @@ export function TeamSwimlaneRail({
                       }`}
                     />
                   </span>
+                  {isSelectedTo ? (
+                    <span
+                      className="shrink-0 px-1 py-0.5 font-mono text-[9px] leading-none font-bold text-white"
+                      style={{ backgroundColor: endpointAccentColor }}
+                    >
+                      入
+                    </span>
+                  ) : isSelectedFrom ? (
+                    <span
+                      className="shrink-0 border px-1 py-0.5 font-mono text-[9px] leading-none font-bold"
+                      style={{
+                        borderColor: endpointAccentColor,
+                        color: endpointAccentColor,
+                      }}
+                    >
+                      出
+                    </span>
+                  ) : null}
                 </span>
               </button>
             </div>
