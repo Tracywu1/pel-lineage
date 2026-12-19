@@ -526,15 +526,25 @@ export function TransferArenaClient() {
 
   const franchiseStats = useMemo(() => {
     if (!focusedFranchiseId || !graph) {
-      return { transfers: 0, topBids: 0, championships: 0 };
+      return { transfers: 0, topBids: 0, topBidIn: 0, topBidOut: 0, championships: 0 };
     }
     let transferCount = 0;
     let topBidCount = 0;
+    let topBidIn = 0;
+    let topBidOut = 0;
     for (const tr of graph.transfers) {
-      if (tr.fromFranchiseId === focusedFranchiseId || tr.toFranchiseId === focusedFranchiseId) {
+      const isFrom = tr.fromFranchiseId === focusedFranchiseId;
+      const isTo = tr.toFranchiseId === focusedFranchiseId;
+      if (isFrom || isTo) {
         transferCount += 1;
-        if (tr.isTopBid && tr.toFranchiseId === focusedFranchiseId) {
+        if (tr.isTopBid) {
           topBidCount += 1;
+          if (isTo) {
+            topBidIn += 1;
+          }
+          if (isFrom) {
+            topBidOut += 1;
+          }
         }
       }
     }
@@ -544,7 +554,13 @@ export function TransferArenaClient() {
         champCount += 1;
       }
     }
-    return { transfers: transferCount, topBids: topBidCount, championships: champCount };
+    return {
+      transfers: transferCount,
+      topBids: topBidCount,
+      topBidIn,
+      topBidOut,
+      championships: champCount,
+    };
   }, [focusedFranchiseId, graph]);
 
   const zoomPercent = Math.round(camera.zoom * 100);
@@ -696,7 +712,7 @@ export function TransferArenaClient() {
             />
           )}
 
-          {/* Layer 4: On-Demand Top-Right 45° Chamfer Detail Card (Chamfer surface #3) */}
+          {/* Layer 4: On-Demand Draggable 45° Chamfer Detail Card (Chamfer surface #3) */}
           <FocusDetailCard
             focusedPlayer={focusedPlayer}
             focusedFranchise={focusedFranchise}
@@ -705,6 +721,8 @@ export function TransferArenaClient() {
             franchiseById={franchiseById}
             franchiseTransferCount={franchiseStats.transfers}
             franchiseTopBidCount={franchiseStats.topBids}
+            franchiseTopBidInCount={franchiseStats.topBidIn}
+            franchiseTopBidOutCount={franchiseStats.topBidOut}
             franchiseChampionshipCount={franchiseStats.championships}
             onSelectTransfer={selectTransfer}
             onClearFocus={clearFocus}

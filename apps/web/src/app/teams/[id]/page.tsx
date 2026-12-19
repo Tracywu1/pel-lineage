@@ -45,6 +45,8 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
 
   const { franchise, identities, championships, currentRoster, transfers } = profile;
   const topBidTransfers = transfers.filter((tr) => tr.isTopBid);
+  const topBidInCount = topBidTransfers.filter((tr) => tr.direction === "in").length;
+  const topBidOutCount = topBidTransfers.filter((tr) => tr.direction === "out").length;
   const activePlayers = currentRoster.filter((m) => m.primaryRole === "player");
   const activeStaff = currentRoster.filter((m) => m.primaryRole !== "player");
 
@@ -249,7 +251,7 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
                 className="font-mono text-xs font-bold tabular-nums"
                 style={{ color: PEL_TOKENS.color.accentMarquee }}
               >
-                {topBidTransfers.length} MARQUEE DEALS
+                {topBidTransfers.length} MARQUEE DEALS · {topBidInCount}入 / {topBidOutCount}出
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -269,6 +271,22 @@ export default async function TeamProfilePage({ params }: TeamProfilePageProps) 
                       <span className="font-mono text-xs text-ink-muted tabular-nums">
                         {tr.transferDate} · {formatSeasonLabel(tr.seasonCode)}
                       </span>
+                      {tr.direction === "in" && tr.fromFranchise && (
+                        <Link
+                          href={`/teams/${tr.fromFranchise.id}`}
+                          className="font-mono text-xs text-ink-secondary hover:underline"
+                        >
+                          ← {tr.fromFranchise.canonicalCode}
+                        </Link>
+                      )}
+                      {tr.direction === "out" && tr.toFranchise && (
+                        <Link
+                          href={`/teams/${tr.toFranchise.id}`}
+                          className="font-mono text-xs text-ink-secondary hover:underline"
+                        >
+                          → {tr.toFranchise.canonicalCode}
+                        </Link>
+                      )}
                     </div>
                     <Link
                       href={`/players/${tr.player.id}`}
