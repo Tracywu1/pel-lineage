@@ -18,6 +18,7 @@
     "db:migrate": "pnpm --filter @pel/db db:migrate",
     "db:push": "pnpm --filter @pel/db db:push",
     "db:seed": "tsx scripts/etl/ingest-pel.ts",
+    "snapshot:export": "tsx scripts/export-static-snapshot.ts",
     "avatars:cn": "tsx scripts/etl/fetch-cn-avatars.ts",
     "avatars:liquipedia": "tsx scripts/etl/fetch-player-avatars.ts",
     "prepare": "lefthook install"

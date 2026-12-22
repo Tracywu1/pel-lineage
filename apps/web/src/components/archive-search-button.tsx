@@ -4,7 +4,6 @@ import {
   type EntitySearchFranchiseHit,
   type EntitySearchItem,
   type EntitySearchPlayerHit,
-  EntitySearchResultSchema,
   PEL_TOKENS,
 } from "@pel/shared";
 import { Command } from "cmdk";
@@ -13,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { ClubName } from "@/components/club-name";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { TeamCrest } from "@/components/team-crest";
+import { searchPelEntitiesClient } from "@/lib/data-source";
 import { formatRoleLabel } from "@/lib/format";
 
 /**
@@ -73,15 +73,7 @@ export function ArchiveSearchButton() {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const params = new URLSearchParams({ q: query.trim(), limit: "12" });
-        const response = await fetch(`/api/backend/api/entities/search?${params.toString()}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const raw: unknown = await response.json();
-        const parsed = EntitySearchResultSchema.parse(raw);
+        const parsed = await searchPelEntitiesClient(query, 12, controller.signal);
         setItems(parsed.items);
       } catch (err) {
         if ((err as { name?: string }).name === "AbortError") {

@@ -1,4 +1,3 @@
-import { getPlayerProfileById } from "@pel/db";
 import { classifyNonCoreClub, formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -17,14 +16,19 @@ import {
   isCommunityReportedFee,
   shouldShowFeeSourceNote,
 } from "@/lib/format";
+import { getAllStaticPlayerIds, getPlayerProfile } from "@/lib/static-profiles";
 
-export const dynamic = "force-dynamic";
+export const dynamicParams = false;
+
+export function generateStaticParams(): Array<{ id: string }> {
+  return getAllStaticPlayerIds().map((id) => ({ id }));
+}
 
 interface PlayerProfilePageProps {
   params: Promise<{ id: string }>;
 }
 
-const getCachedPlayerProfile = cache(async (id: string) => getPlayerProfileById(id));
+const getCachedPlayerProfile = cache(async (id: string) => getPlayerProfile(id));
 
 export async function generateMetadata({ params }: PlayerProfilePageProps): Promise<Metadata> {
   const { id } = await params;

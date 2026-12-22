@@ -113,31 +113,39 @@ packages/db                      │
 - `pnpm` `10.x`
 - Docker（仅启动完整数据库与后端数据时需要；**直接体验 `/benchmark` 万级压测无需数据库**）
 
-### 方式 A：零数据库极速体验万级压测沙盒
+### 方式 A：零数据库极速本地预览（默认静态快照模式）
+
+仓库已内置完整的 PEL 静态数据快照（含 554 份选手档案、39 份俱乐部档案与双图谱数据），**无需安装 Docker 或 PostgreSQL 即可直接运行完整站点与 `/benchmark` 压测页**：
 
 ```bash
 pnpm install
 pnpm --filter @pel/web dev
-# 打开 http://localhost:3000/benchmark
+# 打开 http://localhost:3000（完整图谱与档案）或 http://localhost:3000/benchmark（万级压测）
 ```
 
-### 方式 B：启动完整 PEL 图谱与数据库
+### 方式 B：免费静态部署（Cloudflare Pages / Vercel · \$0/月）
+
+`pnpm build` 默认导出 100% 静态站点至 `apps/web/out`（预渲染全部 598 个页面，零数据库、零后端、零冷启动）：
+
+- **Cloudflare Pages**（推荐，免费不限流量且国内访问更稳）：关联本 GitHub 仓库，填写构建命令 `pnpm turbo run build --filter=@pel/web...`、输出目录 `apps/web/out`、环境变量 `NODE_VERSION=22`；
+- **Vercel**：直接导入本仓库即可自动读取 [`vercel.json`](vercel.json) 一键部署。
+
+### 方式 C：本地连接 PostgreSQL 实时库并刷新静态快照
 
 ```bash
 # 1. 安装依赖并复制环境变量模板
 pnpm install
 cp .env.example .env
 
-# 2. 启动本地 PostgreSQL 16 数据库
+# 2. 启动本地 PostgreSQL 16 数据库并入库最新赛季数据
 docker compose up -d
-
-# 3. 推送表结构并执行幂等数据入库
 pnpm db:push
 pnpm db:seed
 
-# 4. 启动前后端开发服务
-pnpm dev
-# 打开 http://localhost:3000
+# 3. 导出最新静态 JSON 快照（提交推送后自动触发线上更新）
+pnpm snapshot:export
+
+# 如需本地开发直连 Hono API 与 PostgreSQL，可设置 NEXT_PUBLIC_DATA_SOURCE=api 后运行 pnpm dev
 ```
 
 ---

@@ -1,4 +1,3 @@
-import { getTeamProfileById } from "@pel/db";
 import { formatSeasonLabel, PEL_TOKENS } from "@pel/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,14 +15,19 @@ import {
   isCommunityReportedFee,
   shouldShowFeeSourceNote,
 } from "@/lib/format";
+import { getAllStaticTeamIds, getTeamProfile } from "@/lib/static-profiles";
 
-export const dynamic = "force-dynamic";
+export const dynamicParams = false;
+
+export function generateStaticParams(): Array<{ id: string }> {
+  return getAllStaticTeamIds().map((id) => ({ id }));
+}
 
 interface TeamProfilePageProps {
   params: Promise<{ id: string }>;
 }
 
-const getCachedTeamProfile = cache(async (id: string) => getTeamProfileById(id));
+const getCachedTeamProfile = cache(async (id: string) => getTeamProfile(id));
 
 export async function generateMetadata({ params }: TeamProfilePageProps): Promise<Metadata> {
   const { id } = await params;

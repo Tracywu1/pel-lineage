@@ -8,9 +8,7 @@ import {
   OFFICIAL_PEL_SEASONS,
   PEL_TOKENS,
   type TeammateGraphResponse,
-  TeammateGraphResponseSchema,
   type TransferGraphResponse,
-  TransferGraphResponseSchema,
 } from "@pel/shared";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +22,7 @@ import {
   type PelTimelineInteraction,
   type PelTimelineLayout,
 } from "@/adapters/pel-graph-adapter";
+import { fetchTeammateGraph, fetchTransferGraph } from "@/lib/data-source";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { ArenaMinimap } from "./arena-minimap";
 import { EntityCommandBar } from "./entity-command-bar";
@@ -124,31 +123,20 @@ export function TransferArenaClient() {
   const setMinimapCollapsed = useCanvasStore((s) => s.setMinimapCollapsed);
   const setCommandOpen = useCanvasStore((s) => s.setCommandOpen);
 
-  // 1a. Fetch real PEL transfer graph from Hono API via Next.js rewrite
+  // 1a. Fetch PEL transfer graph (static JSON snapshot by default, or Hono API when NEXT_PUBLIC_DATA_SOURCE=api)
   useEffect(() => {
     const controller = new AbortController();
     async function loadGraph() {
       setLoading(true);
       setErrorMessage(null);
       try {
-        const res = await fetch("/api/backend/api/graph/transfers", {
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          throw new Error(`API 响应异常 (HTTP ${res.status})`);
-        }
-        const raw: unknown = await res.json();
-        const parsed = TransferGraphResponseSchema.parse(raw);
+        const parsed = await fetchTransferGraph(controller.signal);
         setGraph(parsed);
       } catch (err) {
         if ((err as { name?: string }).name === "AbortError") {
           return;
         }
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : "加载人员流动谱系数据失败，请确认 Hono API 服务已启动",
-        );
+        setErrorMessage(err instanceof Error ? err.message : "加载人员流动谱系数据失败");
       } finally {
         setLoading(false);
       }
@@ -167,22 +155,13 @@ export function TransferArenaClient() {
       setTeammateLoading(true);
       setTeammateError(null);
       try {
-        const res = await fetch("/api/backend/api/graph/teammates", {
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          throw new Error(`API 响应异常 (HTTP ${res.status})`);
-        }
-        const raw: unknown = await res.json();
-        const parsed = TeammateGraphResponseSchema.parse(raw);
+        const parsed = await fetchTeammateGraph(controller.signal);
         setTeammateGraph(parsed);
       } catch (err) {
         if ((err as { name?: string }).name === "AbortError") {
           return;
         }
-        setTeammateError(
-          err instanceof Error ? err.message : "加载队友关系图谱失败，请确认 Hono API 服务已启动",
-        );
+        setTeammateError(err instanceof Error ? err.message : "加载队友关系图谱失败");
       } finally {
         setTeammateLoading(false);
       }
