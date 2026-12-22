@@ -165,7 +165,7 @@ importers:
   packages/graph-engine:
     devDependencies:
       '@vitest/coverage-v8':
-        specifier: ^3.2.7
+        specifier: 3.2.7
         version: 3.2.7(vitest@3.2.7(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
       tsup:
         specifier: ^8.4.0
