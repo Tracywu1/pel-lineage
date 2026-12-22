@@ -1,4 +1,4 @@
-# PEL Lineage — 和平精英职业联赛转会谱系与 AI 电竞史官探索器
+# PEL Lineage — 和平精英职业联赛转会谱系与关系图谱探索器
 
 面向和平精英职业联赛（PEL, 2021 S1 — 2026 夏）的**全屏交互式转会谱系与队友关系图谱应用**，内置**100% 领域无关的高性能 Canvas2D 图谱引擎（`@pel/graph-engine`）**与零后端依赖的万级节点合成压测沙盒（`/benchmark`）。
 
@@ -6,7 +6,7 @@
 
 ## 核心特性
 
-- **V2 浅冷灰 PEN 切角赛场视觉**：100% 全屏开放画布、Canvas2D + DOM 混合渲染（左侧 `20×20px` 全彩战队队标泳道牌、聚焦态墨黑强化与非关联泳道 `opacity: 0.32` + `grayscale(75%)` 控噪、底部按需 `Cmd+K` 指令条）。
+- **V2 浅冷灰 PEN 切角赛场视觉**：100% 全屏开放画布、Canvas2D + DOM 混合渲染（左侧 `20×20px` 全彩战队队标泳道牌、聚焦态墨黑强化与非关联泳道 `opacity: 0.32` + `grayscale(75%)` 控噪、底部 `Cmd+K` 实体快搜指令条）。
 - **转会流动图谱（Timeline Graph）**：
   - 加权 Barycenter 泳道重排与边交叉最小化；
   - 纯跨队空泳道过滤、顶部赛季标尺快筛、俱乐部/赛季多选；
@@ -19,7 +19,7 @@
 - **独立万级节点合成压测沙盒（`/benchmark`）**：
   - 零后端 / 零业务数据依赖，支持 `1k / 5k / 10k` ForceGraph 与 `1k / 5k / 30k` TimelineGraph 一键切换；
   - 支持运行时 A/B 开关（四叉树视口裁剪、三层离屏缓存、Worker 零拷贝）与实时 FPS、单帧 Avg/P95 耗时、Long Task、JS Heap、缓存命中率与 Buffer 归还计数遥测。
-- **PostgreSQL 16 + `pgvector(1024)` 混合检索基线**：采用 Node.js 原生 `Intl.Segmenter('zh-CN')` 中文分词 + PostgreSQL `simple` 全文检索与 `vector(1024)` 向量检索融合。
+- **PostgreSQL 16 + Drizzle ORM 数据层与幂等 ETL**：沉淀 2021 S1 — 2026 夏 14 届官方赛事大名单、俱乐部席位连续谱系、选手多别名索引与转会/共事关系查询。
 
 ---
 
@@ -43,9 +43,9 @@ packages/db                      │
 | 目录                                             | 职责说明                                                                                                                                              |
 | :----------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`apps/web`](apps/web)                           | Next.js 15 前端应用（转会图谱、队友关系图谱、选手/战队档案、`/benchmark` 万级合成压测页，PEL 业务规则集中收口于 `src/adapters/pel-graph-adapter.ts`） |
-| [`apps/agent-server`](apps/agent-server)         | Hono API 与 AI 检索服务（图谱接口、六度路径查询、历史语料检索）                                                                                       |
+| [`apps/agent-server`](apps/agent-server)         | Hono 后端 API 服务（转会/队友图谱接口、六度 BFS 最短路径、选手/战队档案与多别名检索）                                                                 |
 | [`packages/graph-engine`](packages/graph-engine) | 100% 领域无关、框架无关的纯 TypeScript Canvas2D 图谱引擎（ESM + CJS + `.d.ts`，`sideEffects: false`，Vitest V8 覆盖率 90.52%）                        |
-| [`packages/db`](packages/db)                     | PostgreSQL 16 + `pgvector(1024)` + Drizzle ORM Schema 与查询层                                                                                        |
+| [`packages/db`](packages/db)                     | PostgreSQL 16 + Drizzle ORM Schema 与图谱/档案查询层                                                                                                  |
 | [`packages/shared`](packages/shared)             | 共享 Zod Schema、API 契约与 V2 Design Token 单一数据源（`PEL_TOKENS`）                                                                                |
 | [`scripts/etl`](scripts/etl)                     | Liquipedia / 官方数据幂等清洗与入库管道                                                                                                               |
 | [`docs`](docs)                                   | 架构基线、量化压测报告与架构决策记录（ADR）                                                                                                           |
@@ -90,7 +90,7 @@ pnpm --filter @pel/web dev
 # 1. 复制环境变量模板并按需填写
 cp .env.example .env
 
-# 2. 启动本地 PostgreSQL 16 + pgvector
+# 2. 启动本地 PostgreSQL 16 数据库
 docker compose up -d
 
 # 3. 推送表结构并执行幂等数据入库
