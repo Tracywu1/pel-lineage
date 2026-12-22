@@ -1,3 +1,0 @@
-# ADR Directory
-
-Architectural Decision Records (ADRs) for significant changes beyond the frozen baseline in `docs/ARCHITECTURE.md` will be stored here (e.g., `0001-transfer-schema-normalization.md`).

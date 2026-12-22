@@ -13,8 +13,8 @@
    - Design Token 唯一数据源为 `@pel/shared`（`PEL_TOKENS`）。
 
 2. **单向依赖与图谱纯净性**
-   - 严格单向拓扑：`packages/shared` ← (`packages/db`, `packages/graph-engine`) ← (`apps/agent-server`, `apps/web`)，严禁循环引用。
-   - `packages/graph-engine` **严禁引入 `react`、`react-dom`、`next` 或任何 DOM UI 框架**。
+   - 严格单向拓扑：`packages/shared` ← `packages/db` ← (`apps/agent-server`, `apps/web`)；`packages/graph-engine`（零运行时依赖、100% 领域无关）← (`apps/agent-server`, `apps/web`)，严禁循环引用。
+   - `packages/graph-engine` **严禁引入 `react`、`react-dom`、`next`、`@pel/shared` 或任何 DOM UI 框架与领域词**（详见 `.agent/rules/graph-engine-boundary.md` 与 `docs/ADR/001-graph-engine-decoupling.md`）。
 
 3. **数据与 AI 检索基线**
    - PostgreSQL 16 + pgvector + Drizzle ORM；向量维度锁死 **`vector(1024)`**（适配 `BAAI/bge-m3` / `text-embedding-v4`），**调用 Embedding API 严禁显式传递 `dimensions` 参数**。

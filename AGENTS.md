@@ -13,8 +13,8 @@ Before planning or editing any file, ALWAYS read and strictly follow [`docs/ARCH
    - Consume design tokens exclusively from `@pel/shared` (`PEL_TOKENS`).
 
 2. **Unidirectional Dependency Topology**
-   - `packages/shared` ← (`packages/db`, `packages/graph-engine`) ← (`apps/agent-server`, `apps/web`). No circular imports.
-   - `packages/graph-engine` MUST NEVER import `react`, `react-dom`, `next`, or any DOM UI framework.
+   - `packages/shared` ← `packages/db` ← (`apps/agent-server`, `apps/web`); `packages/graph-engine` (0 runtime deps, 100% domain-free) ← (`apps/agent-server`, `apps/web`). No circular imports.
+   - `packages/graph-engine` MUST NEVER import `react`, `react-dom`, `next`, `@pel/shared`, or any DOM UI framework or domain terminology (see `.agent/rules/graph-engine-boundary.md` and `docs/ADR/001-graph-engine-decoupling.md`).
 
 3. **Database & AI Retrieval Baseline**
    - PostgreSQL 16 + `pgvector` + Drizzle ORM with fixed **`vector(1024)`** embeddings (`BAAI/bge-m3` / `text-embedding-v4`). NEVER pass an explicit `dimensions` parameter to Embedding API calls.

@@ -1,31 +1,29 @@
 # PEL Lineage 图形引擎量化性能压测报告（工单 #04A & #04B）
 
-> 本文档中所有数据均由可复现压测脚本 [`packages/graph-engine/benchmarks/engine-bench.ts`](../packages/graph-engine/benchmarks/engine-bench.ts) 与 [`packages/graph-engine/benchmarks/teammate-bench.ts`](../packages/graph-engine/benchmarks/teammate-bench.ts) 实测生成，未做任何人工估算或编造。
+> **更新说明**：`@pel/graph-engine` 现已完成 100% 领域无关解耦（零运行时依赖，详见 [`docs/ADR/001-graph-engine-decoupling.md`](ADR/001-graph-engine-decoupling.md)）。第 1–5 节保留工单 #04A / #04B 真实 PEL 数据集历史基线实测记录；第 6 节为解耦后基于独立 `/benchmark` 合成压测页实测的 **10,000 节点 / 30,000 边** 浏览器端性能对比。
 
 ---
 
 ## 1. 测试环境与复现方式
 
-| 项目                | 实测环境参数                                                                    |
-| :------------------ | :------------------------------------------------------------------------------ |
-| **Node.js 版本**    | `v22.24.0`                                                                      |
-| **操作系统 / 架构** | `win32 x64`                                                                     |
-| **处理器（CPU）**   | `AMD Ryzen 7 5800H with Radeon Graphics`（16 逻辑核心）                         |
-| **物理内存**        | `13.9 GB RAM`                                                                   |
-| **引擎依赖边界**    | `@pel/graph-engine` 仅依赖 `@pel/shared`（零 React / Next / DB / DOM 框架依赖） |
-| **虚拟视口规格**    | `1440 × 900` CSS px（DPR = 2），高缩放平移基准 `zoom = 1.6`（LOD 2）            |
+| 项目                | 实测环境参数                                                                                                          |
+| :------------------ | :-------------------------------------------------------------------------------------------------------------------- |
+| **Node.js 版本**    | `v22.24.0`                                                                                                            |
+| **操作系统 / 架构** | `win32 x64`                                                                                                           |
+| **处理器（CPU）**   | `AMD Ryzen 7 5800H with Radeon Graphics`（16 逻辑核心）                                                               |
+| **物理内存**        | `13.9 GB RAM`                                                                                                         |
+| **引擎依赖边界**    | 历史基线仅依赖 `@pel/shared`；解耦重构后已实现 **0 运行时依赖**（详见 [ADR-001](ADR/001-graph-engine-decoupling.md)） |
+| **虚拟视口规格**    | `1440 × 900` CSS px（DPR = 2），高缩放平移基准 `zoom = 1.6`（LOD 2）                                                  |
 
-### 复现命令
+### 复现方式（解耦后推荐）
 
 ```bash
-# 1. 启动本地 Hono API 服务（提供真实 PostgreSQL PEL 数据集）
-pnpm --filter @pel/agent-server start
+# 零后端 / 零 PEL 数据依赖，直接启动前端并访问 http://localhost:3000/benchmark
+pnpm --filter @pel/web dev
 
-# 2. 在另一终端执行图谱引擎基准压测脚本
-pnpm --filter @pel/graph-engine bench
+# 或运行引擎独立 Vitest 覆盖率校验（门禁 >= 85%，实测 90.52%）
+pnpm --filter @pel/graph-engine test:coverage
 ```
-
-> 可选环境变量：`PEL_GRAPH_API_URL`（默认 `http://localhost:4000/api/graph/transfers`）或 `PEL_GRAPH_SNAPSHOT=<json路径>`。
 
 ---
 
@@ -97,7 +95,7 @@ pnpm --filter @pel/graph-engine bench
 
 ## 5. 场景 C：副视图「队友关系图谱」真实 PEL 数据集压测（工单 #04B & #04.5 数据根治更新）
 
-数据来源：经工单 #04.5 精确 **14 个官方赛季**与大名单上界根治后，真实入库 PEL `season_rosters`（仅限 `role = 'player'`，清除幽灵赛季与跨周期模糊展开脏边）经 `GET /api/graph/teammates` 派生的无向共事关系网；由可复现压测脚本 [`packages/graph-engine/benchmarks/teammate-bench.ts`](../packages/graph-engine/benchmarks/teammate-bench.ts) 在同一 Node `v22.24.0` 环境下实测生成。
+数据来源：经工单 #04.5 精确 **14 个官方赛季**与大名单上界根治后，真实入库 PEL `season_rosters`（仅限 `role = 'player'`，清除幽灵赛季与跨周期模糊展开脏边）经 `GET /api/graph/teammates` 派生的无向共事关系网；由历史队友图谱压测脚本在同一 Node `v22.24.0` 环境下实测生成。
 
 ### 复现命令
 
@@ -125,3 +123,19 @@ pnpm --filter @pel/graph-engine bench:teammates
 
 1. **纯净小世界实证与亚毫秒路径查询**：以 14 届官方 PEL 正赛大名单为唯一基准、结合 72 个月完整转会与 135 条重定向合并后，真实 PEL `310` 名选手、`2,071` 条无向共事边构成 **100.0% 连通**的小世界网络（平均 **`2.69` 度**、最大 **`4` 度**）；带同跳数共事权重择优的逐层 BFS 单次查询平均仅 **`240.4 µs`**（P95 **`557.4 µs`**）。
 2. **后台物理收敛与零主线程卡顿**：Barnes-Hut 确定性力导向引擎在真实 `310` 节点 / `2,071` 边上单 tick 平均 **`1.769 ms`**（P95 `2.335 ms`），仅需 **`249` ticks（总计 `441.93 ms`）** 即收敛至 `SETTLED` 并自动休眠停算，配合 Web Worker + `Float32Array` 零拷贝传输与 `160px` 离屏圆形人脸特写精灵缓存稳定维持 60fps。
+
+---
+
+## 6. 场景 D：领域解耦后万级合成压测（`/benchmark` · 10,000N / 30,000E）
+
+基于 `@pel/graph-engine` 独立合成生成器在浏览器端（`1440×900`）执行 4 秒两阶段自动巡航（前 45% 闭环相机平移验证四叉树视口裁剪，后 55% 静态相机高频切换焦点验证三层离屏缓存），完整技术权衡见 [`docs/ADR/001-graph-engine-decoupling.md`](ADR/001-graph-engine-decoupling.md)：
+
+| 指标                              | 10k ForceGraph 全优化开启（All 3 ON）            | 10k ForceGraph 基线全关闭（All 3 OFF）  | 30k TimelineGraph 优化开启（ON） |
+| :-------------------------------- | :----------------------------------------------- | :-------------------------------------- | :------------------------------- |
+| **规模**                          | `10,000N / 30,000E`                              | `10,000N / 30,000E`                     | `60L / 30,000E`                  |
+| **渲染耗时 Avg / P95**            | **`13.06 / 23.70 ms`**（稳态 `9.07 / 10.40 ms`） | `35.45 / 53.20 ms`                      | `31.02 / 44.10 ms`               |
+| **Long Task (>50ms)**             | **`0 次 · 0 ms`**                                | `5 次 · 2,006 ms`（物理期高达 `49 次`） | **`0 次 · 0 ms`**                |
+| **视口可见节点 / 边**             | `287 / 3,535`（核心区 `2,248 / 12,317`）         | `10,000 / 30,000`                       | `60 / 17,758`                    |
+| **L0 / L1 离屏缓存命中**          | **`40% / 40%`**（静态聚焦期 >90%）               | `0% / 0%`                               | **`38% / 25%`**                  |
+| **Worker 零拷贝帧 / Buffer 归还** | **`78 / 77`**                                    | `0 / 0`                                 | N/A                              |
+| **JS Heap 内存**                  | `53.1 – 54.0 MB`（持续压测 `84.1 MB`）           | `58.3 MB`（持续压测 `123.5 MB`）        | `65.8 MB`                        |

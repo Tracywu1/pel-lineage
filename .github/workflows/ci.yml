@@ -29,6 +29,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify graph-engine decoupling boundary
+        run: |
+          node -e 'const fs=require("fs"),path=require("path");const re=/\b(pel|club|player|season|transfer|roster|franchise|topBid|esports)\b/gi;let hits=0;function walk(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(/\.(ts|tsx|js|mjs|cjs)$/.test(e.name)){const lines=fs.readFileSync(p,"utf8").split(/\r?\n/);lines.forEach((l,i)=>{if(re.test(l)){console.error(`${p}:${i+1}: ${l}`);hits++;}re.lastIndex=0;});}}}walk("packages/graph-engine/src");if(hits>0)process.exit(1);'
+          node -e 'const p=require("./packages/graph-engine/package.json");const deps=Object.keys({...p.dependencies,...p.peerDependencies,...p.optionalDependencies});if(deps.some(d=>/^(react|react-dom|next|@pel\/)/.test(d))||p.sideEffects!==false)process.exit(1);'
+
       - name: Lint (Biome)
         run: pnpm lint
 
