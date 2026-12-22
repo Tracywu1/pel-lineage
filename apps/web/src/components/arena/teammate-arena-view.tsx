@@ -1,13 +1,12 @@
 "use client";
 
 import {
-  buildTeammateAdjacency,
+  buildDoubleBufferedInitPayload,
+  computeDegreeNodeRadius,
+  DoubleBufferSwapper,
+  ForceCanvasRenderer,
   ForceSimulation,
-  filterTeammateGraph,
-  findShortestTeammatePath,
-  formatCoStintEdgeBadge,
   type Point2D,
-  TeammateCanvasRenderer,
 } from "@pel/graph-engine";
 import type {
   FranchiseSummary,
@@ -16,6 +15,19 @@ import type {
   TeammateGraphResponse,
 } from "@pel/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildPelForceGraphData,
+  buildPelTeammateAdjacency,
+  createPelForceStyleResolver,
+  FEATURED_CENTER_PLAYER_ID,
+  filterPelTeammateGraph,
+  findPelShortestTeammatePath,
+  formatCoStintEdgeBadge,
+  PEL_SPRITE_CACHE_OPTIONS,
+  type PelForceEdgeMeta,
+  type PelForceInteraction,
+  type PelForceNodeMeta,
+} from "@/adapters/pel-graph-adapter";
 import { PlayerAvatar } from "@/components/player-avatar";
 import { useCanvasStore } from "@/stores/canvas-store";
 import type { ForceWorkerInMessage, ForceWorkerOutMessage } from "@/workers/force-layout-protocol";
@@ -75,8 +87,15 @@ export function TeammateArenaView({
   onSwitchToTimelineFocusPlayer,
 }: TeammateArenaViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const rendererRef = useRef<TeammateCanvasRenderer | null>(null);
+  const rendererRef = useRef<ForceCanvasRenderer<
+    PelForceNodeMeta,
+    PelForceEdgeMeta,
+    PelForceInteraction
+  > | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const workerGenerationRef = useRef(0);
+  const swapperRef = useRef(new DoubleBufferSwapper());
+  const displayAdjacencyRef = useRef<ReturnType<typeof buildPelTeammateAdjacency> | null>(null);
   const lastHandledCommandNonceRef = useRef<number | null>(null);
 
   const [zoomPercent, setZoomPercent] = useState(100);
@@ -113,7 +132,7 @@ export function TeammateArenaView({
   // 1. Full unfiltered adjacency powers Six-Degree BFS shortest path & player picker
   const fullAdjacency = useMemo(() => {
     if (!graph) return null;
-    return buildTeammateAdjacency(graph.nodes, graph.edges);
+    return buildPelTeammateAdjacency(graph.nodes, graph.edges);
   }, [graph]);
 
   const franchiseById = useMemo(() => {
@@ -129,11 +148,9 @@ export function TeammateArenaView({
     if (!fullAdjacency || !pathSourcePlayerId || !pathTargetPlayerId) {
       return null;
     }
-    return findShortestTeammatePath(fullAdjacency, pathSourcePlayerId, pathTargetPlayerId);
+    return findPelShortestTeammatePath(fullAdjacency, pathSourcePlayerId, pathTargetPlayerId);
   }, [fullAdjacency, pathSourcePlayerId, pathTargetPlayerId]);
 
-  // Only depend on focusedPlayerId for subgraph construction when ego-network mode is actually ON,
-  // so clicking a player in full panorama never rebuilds displayGraph, restarts the Worker, or resets zoom.
   const activeEgoPlayerId = egoMode ? focusedPlayerId : null;
 
   // 2. Filtered display subgraph (strength threshold + season/club scope + optional ego star view)
@@ -141,7 +158,7 @@ export function TeammateArenaView({
     if (!graph) return null;
     const preserveNodes = activePath?.found ? activePath.nodeIds : [];
     const preserveEdges = activePath?.found ? activePath.edges.map((e) => e.id) : [];
-    return filterTeammateGraph(graph, {
+    return filterPelTeammateGraph(graph, {
       minSharedSeasons,
       seasonCodes: selectedSeasonCodes,
       franchiseIds: selectedFranchiseIds,
@@ -160,8 +177,21 @@ export function TeammateArenaView({
 
   const displayAdjacency = useMemo(() => {
     if (!displayGraph) return null;
-    return buildTeammateAdjacency(displayGraph.nodes, displayGraph.edges);
+    return buildPelTeammateAdjacency(displayGraph.nodes, displayGraph.edges);
   }, [displayGraph]);
+  displayAdjacencyRef.current = displayAdjacency;
+
+  const focusPlayerNeighborhoodOnRenderer = useCallback((playerId: string, animated: boolean) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    const neighbors = displayAdjacencyRef.current?.adjacency.get(playerId) ?? [];
+    if (neighbors.length === 0) {
+      renderer.focusNode(playerId, animated);
+      return;
+    }
+    const ids = [playerId, ...neighbors.slice(0, 24).map((n) => n.neighborId)];
+    renderer.focusNodes(ids, animated);
+  }, []);
 
   const layoutCacheKey = useMemo(() => {
     if (!displayGraph) return "";
@@ -187,51 +217,86 @@ export function TeammateArenaView({
     workerRef.current?.postMessage(msg);
   }, []);
 
-  // 3. Mount Canvas2D TeammateCanvasRenderer
+  // 3. Mount generic Canvas2D ForceCanvasRenderer with PEL StyleResolver
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
     }
 
-    const renderer = new TeammateCanvasRenderer({
+    const emptyGraph: TeammateGraphResponse = { franchises: [], nodes: [], edges: [] };
+    const emptyAdj = buildPelTeammateAdjacency([], []);
+    const renderer = new ForceCanvasRenderer<
+      PelForceNodeMeta,
+      PelForceEdgeMeta,
+      PelForceInteraction
+    >({
       canvas,
-      onCameraChange: (state) => {
-        const nextPercent = Math.round(state.zoom * 100);
-        setZoomPercent((prev) => (prev === nextPercent ? prev : nextPercent));
+      styleResolver: createPelForceStyleResolver(emptyGraph, emptyAdj),
+      initialInteraction: {
+        focusedPlayerId: null,
+        focusedFranchiseId: null,
+        selectedEdgeId: null,
+        cardHoveredEdgeId: null,
+        activePath: null,
       },
-      onSelectNode: (node) => {
-        setHoverNodeTip(null);
-        setHoverEdgeTip(null);
-        focusTeammatePlayer(node.id);
-        renderer.focusPlayerNeighborhood(node.id, true);
-      },
-      onHoverNode: (node, pos) => {
-        setHoverNodeTip(node && pos ? { node, pos } : null);
-      },
-      onSelectEdge: (edge) => {
-        setHoverNodeTip(null);
-        setHoverEdgeTip(null);
-        selectTeammateEdge(edge.id);
-        renderer.focusNodes([edge.source, edge.target], true);
-      },
-      onHoverEdge: (edge, pos) => {
-        setHoverEdgeTip(edge && pos ? { edge, pos } : null);
-      },
-      onSelectBackground: () => {
-        setHoverNodeTip(null);
-        setHoverEdgeTip(null);
-        setHoveredCardEdgeId(null);
-        clearTeammateFocus();
-      },
-      onDragNodeStart: (nodeIndex, worldPos) => {
-        postToWorker({ type: "pinNode", index: nodeIndex, x: worldPos.x, y: worldPos.y });
-      },
-      onDragNodeMove: (nodeIndex, worldPos) => {
-        postToWorker({ type: "moveNode", index: nodeIndex, x: worldPos.x, y: worldPos.y });
-      },
-      onDragNodeEnd: (nodeIndex) => {
-        postToWorker({ type: "unpinNode", index: nodeIndex });
+      spriteCacheOptions: PEL_SPRITE_CACHE_OPTIONS,
+      enableOptimization: true,
+      enableOffscreenCache: true,
+      callbacks: {
+        onCameraChange: (state) => {
+          const nextPercent = Math.round(state.zoom * 100);
+          setZoomPercent((prev) => (prev === nextPercent ? prev : nextPercent));
+        },
+        onSelectNode: (node) => {
+          setHoverNodeTip(null);
+          setHoverEdgeTip(null);
+          focusTeammatePlayer(node.id);
+          focusPlayerNeighborhoodOnRenderer(node.id, true);
+        },
+        onHoverNode: (node, pos) => {
+          setHoverNodeTip(node && pos ? { node: node.meta.player, pos } : null);
+        },
+        onSelectEdge: (edge) => {
+          setHoverNodeTip(null);
+          setHoverEdgeTip(null);
+          selectTeammateEdge(edge.id);
+          renderer.focusNodes([edge.source, edge.target], true);
+        },
+        onHoverEdge: (edge, pos) => {
+          setHoverEdgeTip(edge && pos ? { edge: edge.meta.edge, pos } : null);
+        },
+        onSelectBackground: () => {
+          setHoverNodeTip(null);
+          setHoverEdgeTip(null);
+          setHoveredCardEdgeId(null);
+          clearTeammateFocus();
+        },
+        onDragNodeStart: (nodeIndex, worldPos) => {
+          postToWorker({
+            type: "pinNode",
+            generation: workerGenerationRef.current,
+            index: nodeIndex,
+            x: worldPos.x,
+            y: worldPos.y,
+          });
+        },
+        onDragNodeMove: (nodeIndex, worldPos) => {
+          postToWorker({
+            type: "moveNode",
+            generation: workerGenerationRef.current,
+            index: nodeIndex,
+            x: worldPos.x,
+            y: worldPos.y,
+          });
+        },
+        onDragNodeEnd: (nodeIndex) => {
+          postToWorker({
+            type: "unpinNode",
+            generation: workerGenerationRef.current,
+            index: nodeIndex,
+          });
+        },
       },
     });
     rendererRef.current = renderer;
@@ -240,16 +305,24 @@ export function TeammateArenaView({
       renderer.destroy();
       rendererRef.current = null;
     };
-  }, [focusTeammatePlayer, selectTeammateEdge, clearTeammateFocus, postToWorker]);
+  }, [
+    focusTeammatePlayer,
+    focusPlayerNeighborhoodOnRenderer,
+    selectTeammateEdge,
+    clearTeammateFocus,
+    postToWorker,
+  ]);
 
-  // 4. Feed displayGraph to renderer & restore cached settled layout or pre-warm in Worker
+  // 4. Feed displayGraph to renderer & run double-buffered zero-copy Force Worker
   useEffect(() => {
-    if (!displayGraph || !rendererRef.current) {
+    if (!displayGraph || !displayAdjacency || !rendererRef.current) {
       return;
     }
 
     const renderer = rendererRef.current;
-    renderer.setGraph(displayGraph);
+    const { data: genericGraph, prewarmAvatarUrls } = buildPelForceGraphData(displayGraph);
+    renderer.setStyleResolver(createPelForceStyleResolver(displayGraph, displayAdjacency));
+    renderer.setGraph(genericGraph, prewarmAvatarUrls);
 
     if (displayGraph.nodes.length === 0) {
       setIsSimulating(false);
@@ -259,7 +332,7 @@ export function TeammateArenaView({
     const cached = getCachedPositions(layoutCacheKey);
     if (cached && cached.length === displayGraph.nodes.length * 2) {
       setIsSimulating(false);
-      renderer.updatePositions(cached, true);
+      renderer.updatePositions(cached, true, true);
       return;
     }
 
@@ -267,17 +340,21 @@ export function TeammateArenaView({
     let disposed = false;
     let receivedFirstFrame = false;
     let fallbackExecuted = false;
+    const nextGen = workerGenerationRef.current + 1;
+    workerGenerationRef.current = nextGen;
+    swapperRef.current.reset(nextGen);
 
     const workerNodes = displayGraph.nodes.map((n) => ({
       id: n.id,
-      primaryFranchiseId: n.primaryFranchiseId,
-      teammateCount: n.teammateCount,
-      topBidCount: n.topBidCount,
+      clusterId: n.primaryFranchiseId,
+      degree: n.teammateCount,
+      radius: computeDegreeNodeRadius(n.teammateCount, n.topBidCount > 0 ? 1.2 : 0),
+      isCenterAnchor: n.id === FEATURED_CENTER_PLAYER_ID,
     }));
     const workerEdges = displayGraph.edges.map((e) => ({
       source: e.source,
       target: e.target,
-      sharedSeasonsCount: e.sharedSeasonsCount,
+      weight: e.sharedSeasonsCount,
     }));
 
     const runMainThreadFallback = () => {
@@ -290,7 +367,7 @@ export function TeammateArenaView({
       const positions = sim.exportPositions();
       setCachedPositions(layoutCacheKey, positions);
       setIsSimulating(false);
-      rendererRef.current.updatePositions(positions, true);
+      rendererRef.current.updatePositions(positions, true, true);
     };
 
     let worker: Worker | null = null;
@@ -339,6 +416,11 @@ export function TeammateArenaView({
         return;
       }
 
+      const swap = swapperRef.current.acceptFrame(msg);
+      if (!swap.accepted) {
+        return;
+      }
+
       const shouldAutoFit = !receivedFirstFrame;
       if (!receivedFirstFrame) {
         receivedFirstFrame = true;
@@ -350,15 +432,22 @@ export function TeammateArenaView({
         setCachedPositions(layoutCacheKey, msg.positions);
       }
 
-      rendererRef.current.updatePositions(msg.positions, shouldAutoFit);
+      rendererRef.current.updatePositions(msg.positions, shouldAutoFit, msg.settled);
+
+      // Zero-copy ping-pong: immediately return previous front ArrayBuffer back to Worker
+      if (swap.recycleMessage && worker) {
+        worker.postMessage(swap.recycleMessage, swap.recycleTransfer);
+      }
     };
 
-    const initMessage: ForceWorkerInMessage = {
-      type: "init",
+    const { message: initMessage, transferables } = buildDoubleBufferedInitPayload({
+      generation: nextGen,
       nodes: workerNodes,
       edges: workerEdges,
-    };
-    worker.postMessage(initMessage);
+      prewarmTicks: 165,
+      ticksPerBatch: 3,
+    });
+    worker.postMessage(initMessage, transferables);
 
     return () => {
       disposed = true;
@@ -375,19 +464,22 @@ export function TeammateArenaView({
         }
       }
     };
-  }, [displayGraph, layoutCacheKey]);
+  }, [displayGraph, displayAdjacency, layoutCacheKey]);
 
-  // 5. Sync highlight state (player focus, edge selection, card neighbor hover, franchise, BFS path)
+  // 5. Sync interaction state (player focus, edge selection, card neighbor hover, franchise, BFS path)
   useEffect(() => {
     setHoverNodeTip(null);
     setHoverEdgeTip(null);
-    rendererRef.current?.setHighlight({
-      focusedPlayerId,
-      focusedFranchiseId,
-      selectedEdgeId,
-      hoveredEdgeId: hoveredCardEdgeId,
-      activePath,
-    });
+    rendererRef.current?.setInteraction(
+      {
+        focusedPlayerId,
+        focusedFranchiseId,
+        selectedEdgeId,
+        cardHoveredEdgeId: hoveredCardEdgeId,
+        activePath,
+      },
+      false,
+    );
   }, [focusedPlayerId, focusedFranchiseId, selectedEdgeId, hoveredCardEdgeId, activePath]);
 
   // 6. Smooth camera flight when BFS shortest path resolves
@@ -430,7 +522,7 @@ export function TeammateArenaView({
         return;
       }
       lastHandledCommandNonceRef.current = focusCommandSignal.nonce;
-      rendererRef.current?.focusPlayerNeighborhood(focusCommandSignal.id, true);
+      focusPlayerNeighborhoodOnRenderer(focusCommandSignal.id, true);
     } else {
       setMissingEntityNotice(null);
       lastHandledCommandNonceRef.current = focusCommandSignal.nonce;
@@ -455,6 +547,7 @@ export function TeammateArenaView({
     selectedFranchiseIds.length,
     egoMode,
     focusTeammatePlayer,
+    focusPlayerNeighborhoodOnRenderer,
     focusTeammateFranchise,
     resetTeammateFilters,
     setTeammateMinSharedSeasons,
@@ -511,9 +604,14 @@ export function TeammateArenaView({
         setTeammateMinSharedSeasons(1);
         return;
       }
-      rendererRef.current?.focusPlayerNeighborhood(playerId, true);
+      focusPlayerNeighborhoodOnRenderer(playerId, true);
     },
-    [focusTeammatePlayer, displayGraph, setTeammateMinSharedSeasons],
+    [
+      focusTeammatePlayer,
+      focusPlayerNeighborhoodOnRenderer,
+      displayGraph,
+      setTeammateMinSharedSeasons,
+    ],
   );
 
   const handleFocusFranchiseAndFly = useCallback(

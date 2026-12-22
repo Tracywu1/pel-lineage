@@ -5,14 +5,14 @@ import {
   computeMinimapMetrics,
   computeMinimapViewportRect,
   minimapPointToCameraState,
-  type TimelineLayoutResult,
   worldToMinimap,
 } from "@pel/graph-engine";
 import { PEL_TOKENS } from "@pel/shared";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { PEL_MINIMAP_INSETS, type PelTimelineLayout } from "@/adapters/pel-graph-adapter";
 
 interface ArenaMinimapProps {
-  layout: TimelineLayoutResult;
+  layout: PelTimelineLayout;
   camera: CameraState;
   viewportWidth: number;
   viewportHeight: number;
@@ -98,7 +98,7 @@ export function ArenaMinimap({
       }
       const pt = worldToMinimap({ x: layout.bounds.minX, y: lane.centerY }, metrics);
       const y = Math.round(pt.y) + 0.5;
-      const isRelated = hasActiveFocus && relatedFranchiseIds.has(lane.franchiseId);
+      const isRelated = hasActiveFocus && relatedFranchiseIds.has(lane.id);
       ctx.beginPath();
       ctx.strokeStyle = isRelated
         ? PEL_TOKENS.color.inkSecondary
@@ -116,7 +116,7 @@ export function ArenaMinimap({
     ctx.beginPath();
     for (let i = 0; i < layout.edges.length; i += 1) {
       const edge = layout.edges[i];
-      if (!edge || edge.transfer.isTopBid || edge.transfer.playerId === focusedPlayerId) {
+      if (!edge || edge.meta.transfer.isTopBid || edge.meta.transfer.playerId === focusedPlayerId) {
         continue;
       }
       const p0 = worldToMinimap({ x: edge.curve.x0, y: edge.curve.y0 }, metrics);
@@ -132,7 +132,7 @@ export function ArenaMinimap({
     ctx.beginPath();
     for (let i = 0; i < layout.edges.length; i += 1) {
       const edge = layout.edges[i];
-      if (!edge?.transfer.isTopBid) {
+      if (!edge?.meta.transfer.isTopBid) {
         continue;
       }
       const p0 = worldToMinimap({ x: edge.curve.x0, y: edge.curve.y0 }, metrics);
@@ -149,7 +149,7 @@ export function ArenaMinimap({
       ctx.beginPath();
       for (let i = 0; i < layout.edges.length; i += 1) {
         const edge = layout.edges[i];
-        if (!edge || edge.transfer.playerId !== focusedPlayerId) {
+        if (!edge || edge.meta.transfer.playerId !== focusedPlayerId) {
           continue;
         }
         const p0 = worldToMinimap({ x: edge.curve.x0, y: edge.curve.y0 }, metrics);
@@ -161,7 +161,13 @@ export function ArenaMinimap({
     }
 
     // 4. Viewport indicator box (ink-black border + subtle orange-red corner ticks)
-    const vpRect = computeMinimapViewportRect(camera, viewportWidth, viewportHeight, metrics);
+    const vpRect = computeMinimapViewportRect(
+      camera,
+      viewportWidth,
+      viewportHeight,
+      metrics,
+      PEL_MINIMAP_INSETS,
+    );
     ctx.fillStyle = "rgba(13, 15, 18, 0.07)";
     ctx.fillRect(vpRect.x, vpRect.y, vpRect.width, vpRect.height);
 
@@ -206,6 +212,7 @@ export function ArenaMinimap({
         viewportWidth,
         viewportHeight,
         metrics,
+        PEL_MINIMAP_INSETS,
       );
       onNavigateCamera(nextCam, animated);
     },

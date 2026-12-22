@@ -1,10 +1,11 @@
 "use client";
 
-import { derivePlayerMonogram } from "@pel/graph-engine";
+import { deriveMonogram } from "@pel/graph-engine";
 import { PEL_TOKENS } from "@pel/shared";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { PEL_MONOGRAM_OVERRIDES } from "@/adapters/pel-graph-adapter";
 
 interface PlayerAvatarProps {
   src: string | null | undefined;
@@ -37,7 +38,7 @@ export function PlayerAvatar({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const showPhoto = Boolean(src && src.length > 0 && failedSrc !== src);
   const isTallPortrait = Boolean(src && tallSrc === src);
-  const monogram = derivePlayerMonogram(handle);
+  const monogram = deriveMonogram(handle, PEL_MONOGRAM_OVERRIDES);
 
   // Handle images that already finished loading or failed (e.g. 404) before React hydrated
   useEffect(() => {

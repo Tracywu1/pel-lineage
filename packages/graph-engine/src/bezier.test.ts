@@ -1,27 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildSpreadTransferCurve,
+  buildSpreadCurve,
   type CubicBezierCurve,
   computeCubicBezierBounds,
   distanceToCubicBezier,
   evaluateCubicBezier,
-  type HitTestableEdge,
   hitTestEdge,
+  type PickableBezierEdge,
+  splitCubicBezier,
 } from "./bezier.js";
 import { Quadtree } from "./quadtree.js";
 
-function makeEdge(
-  id: number,
-  curve: CubicBezierCurve,
-  isTopBid = false,
-  playerId = `p-${id}`,
-): HitTestableEdge {
+function makeEdge(id: string, curve: CubicBezierCurve): PickableBezierEdge {
+  const { left, right } = splitCubicBezier(curve, 0.5);
   return {
-    transfer: { id, playerId, isTopBid },
-    fromFranchiseId: "f-from",
-    toFranchiseId: "f-to",
+    id,
+    fromLaneId: "lane-a",
+    toLaneId: "lane-b",
     curve,
     bounds: computeCubicBezierBounds(curve),
+    leftBounds: computeCubicBezierBounds(left),
+    rightBounds: computeCubicBezierBounds(right),
   };
 }
 
@@ -39,7 +38,6 @@ describe("bezier track spreading & pixel-accurate hit-testing", () => {
     };
 
     const bounds = computeCubicBezierBounds(curve);
-    // Sample densely to verify every point on the curve lies inside computed bounds
     for (let i = 0; i <= 100; i += 1) {
       const pt = evaluateCubicBezier(curve, i / 100);
       expect(pt.x).toBeGreaterThanOrEqual(bounds.minX - 1e-6);
@@ -47,19 +45,18 @@ describe("bezier track spreading & pixel-accurate hit-testing", () => {
       expect(pt.y).toBeGreaterThanOrEqual(bounds.minY - 1e-6);
       expect(pt.y).toBeLessThanOrEqual(bounds.maxY + 1e-6);
     }
-    // Tighter than control polygon [40, 260]
     expect(bounds.minX).toBeGreaterThan(40);
     expect(bounds.maxX).toBeLessThan(260);
   });
 
-  it("spreads concurrent same-window transfer curves across distinct anchors and bow radii", () => {
+  it("spreads concurrent same-column curves across distinct anchors and bow radii", () => {
     const curves = [0, 1, 2, 3, 4].map((slot) =>
-      buildSpreadTransferCurve({
-        seasonColumnStartX: 200,
-        seasonColumnWidth: 176,
+      buildSpreadCurve({
+        columnStartX: 200,
+        columnWidth: 176,
         fromY: 100,
         toY: 320,
-        dateFraction: 0.5,
+        intraColumnFraction: 0.5,
         trackSlot: slot,
         trackCount: 5,
         laneSpan: 4,
@@ -82,29 +79,25 @@ describe("bezier track spreading & pixel-accurate hit-testing", () => {
       x1: 200,
       y1: 300,
     };
-    const edge = makeEdge(1, curve);
-    const tree = new Quadtree<HitTestableEdge>({ minX: 0, minY: 0, maxX: 500, maxY: 500 });
+    const edge = makeEdge("e-1", curve);
+    const tree = new Quadtree<PickableBezierEdge>({ minX: 0, minY: 0, maxX: 500, maxY: 500 });
     tree.insert(edge.bounds, edge);
 
     const mid = evaluateCubicBezier(curve, 0.5);
 
-    // Exact on-curve point
     const exactHit = hitTestEdge(tree, mid.x, mid.y, { zoom: 1, tolerancePx: 6 });
     expect(exactHit).not.toBeNull();
-    expect(exactHit?.edge.transfer.id).toBe(1);
+    expect(exactHit?.edge.id).toBe("e-1");
     expect(exactHit?.distance).toBeLessThan(0.25);
     expect(exactHit?.hitPart).toBe("curve");
 
-    // Within tolerance (4px away at zoom 1, tolerance 6px)
     const nearHit = hitTestEdge(tree, mid.x + 4, mid.y, { zoom: 1, tolerancePx: 6 });
     expect(nearHit).not.toBeNull();
-    expect(nearHit?.edge.transfer.id).toBe(1);
+    expect(nearHit?.edge.id).toBe("e-1");
 
-    // Outside tolerance (12px away at zoom 1, tolerance 6px)
     const miss = hitTestEdge(tree, mid.x + 12, mid.y, { zoom: 1, tolerancePx: 6 });
     expect(miss).toBeNull();
 
-    // Endpoint node hit
     const startHit = hitTestEdge(tree, curve.x0 + 2, curve.y0 - 2, {
       zoom: 1,
       tolerancePx: 6,
@@ -120,8 +113,7 @@ describe("bezier track spreading & pixel-accurate hit-testing", () => {
     expect(endHit?.hitPart).toBe("end-node");
   });
 
-  it("picks the strictly nearest curve when two curves cross at an X intersection", () => {
-    // Diagonal downward curve A and upward curve B intersecting around (200, 200)
+  it("respects focus-lock predicates and picks the strictly nearest curve at X intersections", () => {
     const curveA: CubicBezierCurve = {
       x0: 150,
       y0: 100,
@@ -143,23 +135,28 @@ describe("bezier track spreading & pixel-accurate hit-testing", () => {
       y1: 100,
     };
 
-    const edgeA = makeEdge(10, curveA);
-    const edgeB = makeEdge(20, curveB);
-    const tree = new Quadtree<HitTestableEdge>({ minX: 0, minY: 0, maxX: 500, maxY: 500 });
+    const edgeA = makeEdge("e-10", curveA);
+    const edgeB = makeEdge("e-20", curveB);
+    const tree = new Quadtree<PickableBezierEdge>({ minX: 0, minY: 0, maxX: 500, maxY: 500 });
     tree.insert(edgeA.bounds, edgeA);
     tree.insert(edgeB.bounds, edgeB);
 
-    // Probe slightly along curveA away from intersection
     const ptA = evaluateCubicBezier(curveA, 0.35);
     const hitA = hitTestEdge(tree, ptA.x + 1, ptA.y, { zoom: 1.5, tolerancePx: 6 });
-    expect(hitA?.edge.transfer.id).toBe(10);
+    expect(hitA?.edge.id).toBe("e-10");
 
-    // Probe slightly along curveB away from intersection
+    // Focus lock excludes e-10
+    const lockedMiss = hitTestEdge(tree, ptA.x + 1, ptA.y, {
+      zoom: 1.5,
+      tolerancePx: 6,
+      isPickable: (e) => e.id === "e-20",
+    });
+    expect(lockedMiss).toBeNull();
+
     const ptB = evaluateCubicBezier(curveB, 0.35);
     const hitB = hitTestEdge(tree, ptB.x - 1, ptB.y, { zoom: 1.5, tolerancePx: 6 });
-    expect(hitB?.edge.transfer.id).toBe(20);
+    expect(hitB?.edge.id).toBe("e-20");
 
-    // Verify distanceToCubicBezier accuracy
     const dist = distanceToCubicBezier(curveA, ptA.x, ptA.y, 24);
     expect(dist.distance).toBeLessThan(0.1);
   });

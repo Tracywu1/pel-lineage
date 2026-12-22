@@ -1,49 +1,65 @@
-import { PEL_TOKENS } from "@pel/shared";
+export type SpriteSurface = OffscreenCanvas | HTMLCanvasElement;
 
-export type AvatarSpriteSource = OffscreenCanvas | HTMLCanvasElement;
-
-export interface CircularAvatarCacheOptions {
-  /** Backing pixel size of each cached circular sprite (default 96 for crisp 2x DPR up to 48px) */
-  spriteSize?: number;
-  /** Upward crop bias for cover-fitting portraits so tops of heads are preserved (0 = top, 0.5 = center; default 0.2) */
-  portraitVerticalBias?: number;
-  /** Invoked whenever an async avatar finishes rasterizing so the renderer can schedule a repaint */
-  onSpriteReady?: () => void;
+export interface CircularSpritePalette {
+  readonly surfaceColor: string;
+  readonly mutedBgColor: string;
+  readonly inkColor: string;
+  readonly defaultRingColor: string;
 }
 
-export interface AvatarCacheStats {
-  loadedPhotos: number;
-  pendingPhotos: number;
-  failedPhotos: number;
-  fallbackBadges: number;
+export interface CircularSpriteCacheOptions {
+  /** Backing pixel size of each cached circular sprite (default: 160 for crisp 2x DPR) */
+  readonly spriteSize?: number;
+  /** Upward crop bias for cover-fitting portraits (0 = top, 0.5 = center; default: 0.2) */
+  readonly portraitVerticalBias?: number;
+  /** Optional explicit monogram overrides keyed by lowercase label */
+  readonly monogramOverrides?: Readonly<Record<string, string>>;
+  /** Optional palette overrides for fallback badges and transparent image backdrops */
+  readonly palette?: Partial<CircularSpritePalette>;
+  /** Invoked whenever an async image finishes rasterizing so the renderer can repaint */
+  readonly onSpriteReady?: () => void;
 }
+
+export interface SpriteCacheStats {
+  readonly loadedImages: number;
+  readonly pendingImages: number;
+  readonly failedImages: number;
+  readonly fallbackBadges: number;
+}
+
+const DEFAULT_PALETTE: CircularSpritePalette = {
+  surfaceColor: "#FFFFFF",
+  mutedBgColor: "#E7EBEF",
+  inkColor: "#0D0F12",
+  defaultRingColor: "#334155",
+};
 
 const CJK_CHAR_REGEX = /[\u4e00-\u9fff]/;
 
-const EXPLICIT_MONOGRAM_OVERRIDES: Readonly<Record<string, string>> = {
-  paraboy: "PB",
-};
-
 /**
- * Derives a crisp 1–2 character monogram for players without a real photograph:
- * - CJK handles -> first CJK char (`诚c` -> `诚`, `顾居居` -> `顾`)
- * - Pure digits / 1–2 char handles -> as-is (`86` -> `86`, `33` -> `33`)
- * - Known overrides & camelCase -> initials (`Paraboy` -> `PB`, `FlowerC` -> `FC`, `SuKi` -> `SK`)
- * - General ASCII -> first 2 uppercase letters (`Order` -> `OR`, `Suk` -> `SU`)
+ * Derives a crisp 1–2 character monogram for any entity label without a raster photo:
+ * - Optional explicit overrides map (keyed by lowercase label)
+ * - CJK labels -> first CJK character
+ * - Short 1–2 char labels -> uppercased as-is
+ * - Multi-word or camelCase labels -> first 2 initials
+ * - General ASCII -> first 2 alphanumeric uppercase characters
  */
-export function derivePlayerMonogram(handle: string): string {
-  const cleaned = handle.trim();
+export function deriveMonogram(
+  label: string,
+  overrides?: Readonly<Record<string, string>>,
+): string {
+  const cleaned = label.trim();
   if (cleaned.length === 0) {
     return "?";
   }
 
-  const lowerKey = cleaned.toLowerCase();
-  const explicit = EXPLICIT_MONOGRAM_OVERRIDES[lowerKey];
-  if (explicit) {
-    return explicit;
+  if (overrides) {
+    const explicit = overrides[cleaned.toLowerCase()];
+    if (explicit) {
+      return explicit;
+    }
   }
 
-  // Prefer the first CJK character when present (e.g. `诚c` -> `诚`, `顾居居` -> `顾`)
   for (let i = 0; i < cleaned.length; i += 1) {
     const ch = cleaned[i];
     if (ch && CJK_CHAR_REGEX.test(ch)) {
@@ -51,24 +67,20 @@ export function derivePlayerMonogram(handle: string): string {
     }
   }
 
-  // Pure numeric or very short ASCII handle (e.g. `86`, `97`, `Q9`)
   if (cleaned.length <= 2) {
     return cleaned.toUpperCase();
   }
 
-  // Multi-word handles (space, underscore, dot, hyphen) -> first letter of first two words
   const words = cleaned.split(/[\s_.-]+/).filter((w) => w.length > 0);
   if (words.length >= 2 && words[0]?.[0] && words[1]?.[0]) {
     return `${words[0][0]}${words[1][0]}`.toUpperCase();
   }
 
-  // CamelCase / mixed uppercase letters (e.g. `FlowerC` -> `FC`, `SuKi` -> `SK`)
   const capitals = cleaned.match(/[A-Z]/g);
   if (capitals && capitals.length >= 2 && capitals[0] && capitals[1]) {
     return `${capitals[0]}${capitals[1]}`;
   }
 
-  // Fallback: first 2 alphanumeric characters uppercased
   const alnum = cleaned.replace(/[^a-zA-Z0-9]/g, "");
   if (alnum.length >= 2) {
     return alnum.slice(0, 2).toUpperCase();
@@ -77,7 +89,7 @@ export function derivePlayerMonogram(handle: string): string {
 }
 
 function createOffscreenSurface(size: number): {
-  canvas: AvatarSpriteSource;
+  canvas: SpriteSurface;
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 } | null {
   if (typeof OffscreenCanvas !== "undefined") {
@@ -100,9 +112,9 @@ function createOffscreenSurface(size: number): {
 }
 
 /**
- * Computes source crop rectangle for `cover` fitting with portrait head-zoom framing.
- * For tall half-body/waist-up esports cutouts (`height / width > 1.25`), zooms into the
- * centered upper head & shoulders square (`68%` width, `y = 4%`) so faces fill circular avatars sharply.
+ * Computes source crop rectangle for `cover` fitting with upper portrait head-zoom framing.
+ * For tall half-body cutouts (`height / width > 1.25`), zooms into the centered upper square
+ * (`68%` width, `y = 4%`) so subjects stay centered inside circular badges.
  */
 export function computePortraitCoverCrop(
   srcWidth: number,
@@ -114,7 +126,6 @@ export function computePortraitCoverCrop(
   const aspectRatio = safeH / safeW;
 
   if (aspectRatio > 1.25) {
-    // Tall half-body cutout (e.g. 360x540 or 360x650): zoom tightly onto head & upper shoulders
     const side = Math.max(1, Math.round(safeW * 0.68));
     const sx = Math.round((safeW - side) * 0.5);
     const maxSy = Math.max(0, safeH - side);
@@ -130,86 +141,86 @@ export function computePortraitCoverCrop(
 }
 
 /**
- * Pure Canvas2D offscreen circular sprite cache for 60fps player avatar rendering.
- * Rasterizes circular-clipped portrait photos and club-colored monogram fallback badges
- * ONCE onto OffscreenCanvas (or HTMLCanvasElement fallback), eliminating per-frame `ctx.clip()`.
+ * Pure Canvas2D offscreen circular sprite cache for 60fps node rendering.
+ * Rasterizes circular-clipped images and ring-bordered monogram fallback badges ONCE onto
+ * OffscreenCanvas (or HTMLCanvasElement fallback), eliminating per-frame `ctx.clip()`.
  */
-export class CircularAvatarCache {
+export class CircularSpriteCache {
   private readonly spriteSize: number;
   private readonly portraitVerticalBias: number;
+  private readonly monogramOverrides?: Readonly<Record<string, string>>;
+  private readonly palette: CircularSpritePalette;
   private readonly onSpriteReady?: () => void;
 
-  private readonly photoSprites = new Map<string, AvatarSpriteSource>();
+  private readonly imageSprites = new Map<string, SpriteSurface>();
   private readonly loadingUrls = new Set<string>();
   private readonly failedUrls = new Set<string>();
-  private readonly fallbackSprites = new Map<string, AvatarSpriteSource>();
+  private readonly fallbackSprites = new Map<string, SpriteSurface>();
   private destroyed = false;
 
-  constructor(options?: CircularAvatarCacheOptions) {
+  constructor(options?: CircularSpriteCacheOptions) {
     this.spriteSize = Math.max(32, Math.round(options?.spriteSize ?? 160));
     this.portraitVerticalBias = options?.portraitVerticalBias ?? 0.2;
+    this.monogramOverrides = options?.monogramOverrides;
+    this.palette = {
+      surfaceColor: options?.palette?.surfaceColor ?? DEFAULT_PALETTE.surfaceColor,
+      mutedBgColor: options?.palette?.mutedBgColor ?? DEFAULT_PALETTE.mutedBgColor,
+      inkColor: options?.palette?.inkColor ?? DEFAULT_PALETTE.inkColor,
+      defaultRingColor: options?.palette?.defaultRingColor ?? DEFAULT_PALETTE.defaultRingColor,
+    };
     this.onSpriteReady = options?.onSpriteReady;
   }
 
-  /**
-   * Returns a pre-clipped circular portrait sprite if loaded; otherwise kicks off
-   * a single async Image load and returns `null` until ready.
-   */
-  public getPhotoSprite(avatarUrl: string | null | undefined): AvatarSpriteSource | null {
-    if (!avatarUrl || avatarUrl.length === 0 || this.destroyed) {
+  public getImageSprite(imageUrl: string | null | undefined): SpriteSurface | null {
+    if (!imageUrl || imageUrl.length === 0 || this.destroyed) {
       return null;
     }
-    const cached = this.photoSprites.get(avatarUrl);
+    const cached = this.imageSprites.get(imageUrl);
     if (cached) {
       return cached;
     }
-    if (this.failedUrls.has(avatarUrl) || this.loadingUrls.has(avatarUrl)) {
+    if (this.failedUrls.has(imageUrl) || this.loadingUrls.has(imageUrl)) {
       return null;
     }
     if (typeof Image === "undefined") {
       return null;
     }
 
-    this.loadingUrls.add(avatarUrl);
+    this.loadingUrls.add(imageUrl);
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.decoding = "async";
 
     img.onload = () => {
-      this.loadingUrls.delete(avatarUrl);
+      this.loadingUrls.delete(imageUrl);
       if (this.destroyed) {
         return;
       }
-      const sprite = this.bakeCircularPhotoSprite(img);
+      const sprite = this.bakeCircularImageSprite(img);
       if (sprite) {
-        this.photoSprites.set(avatarUrl, sprite);
+        this.imageSprites.set(imageUrl, sprite);
         this.onSpriteReady?.();
       } else {
-        this.failedUrls.add(avatarUrl);
+        this.failedUrls.add(imageUrl);
       }
     };
 
     img.onerror = () => {
-      this.loadingUrls.delete(avatarUrl);
-      this.failedUrls.add(avatarUrl);
+      this.loadingUrls.delete(imageUrl);
+      this.failedUrls.add(imageUrl);
     };
 
-    img.src = avatarUrl;
+    img.src = imageUrl;
     return null;
   }
 
-  /**
-   * Returns a cached circular fallback badge sprite (white disc + club brandColor ring + crisp monogram).
-   */
-  public getFallbackBadgeSprite(
-    handle: string,
-    ringColor: string = PEL_TOKENS.color.inkSecondary,
-  ): AvatarSpriteSource | null {
+  public getFallbackBadgeSprite(label: string, ringColor?: string): SpriteSurface | null {
     if (this.destroyed) {
       return null;
     }
-    const monogram = derivePlayerMonogram(handle);
-    const key = `${monogram}::${ringColor}`;
+    const resolvedRingColor = ringColor ?? this.palette.defaultRingColor;
+    const monogram = deriveMonogram(label, this.monogramOverrides);
+    const key = `${monogram}::${resolvedRingColor}`;
     const cached = this.fallbackSprites.get(key);
     if (cached) {
       return cached;
@@ -228,48 +239,42 @@ export class CircularAvatarCache {
 
     ctx.clearRect(0, 0, size, size);
 
-    // Pure white crisp interior disc
     ctx.beginPath();
     ctx.arc(half, half, discRadius, 0, Math.PI * 2);
-    ctx.fillStyle = PEL_TOKENS.color.surfaceElevated;
+    ctx.fillStyle = this.palette.surfaceColor;
     ctx.fill();
 
-    // Primary club brandColor ring
     ctx.lineWidth = ringWidth;
-    ctx.strokeStyle = ringColor;
+    ctx.strokeStyle = resolvedRingColor;
     ctx.stroke();
 
-    // Crisp centered 1-2 char monogram
     const fontSize = monogram.length === 1 ? Math.round(size * 0.44) : Math.round(size * 0.36);
     ctx.font = `800 ${fontSize}px "Inter", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = PEL_TOKENS.color.inkPrimary;
+    ctx.fillStyle = this.palette.inkColor;
     ctx.fillText(monogram, half, half + Math.round(size * 0.03));
 
     this.fallbackSprites.set(key, canvas);
     return canvas;
   }
 
-  /**
-   * Convenience helper returning the circular photo sprite when ready, or the cached monogram badge.
-   */
   public getNodeSprite(
-    avatarUrl: string | null | undefined,
-    handle: string,
-    ringColor: string,
-  ): { sprite: AvatarSpriteSource | null; isPhoto: boolean } {
-    const photo = this.getPhotoSprite(avatarUrl);
+    imageUrl: string | null | undefined,
+    label: string,
+    ringColor?: string,
+  ): { sprite: SpriteSurface | null; isImage: boolean } {
+    const photo = this.getImageSprite(imageUrl);
     if (photo) {
-      return { sprite: photo, isPhoto: true };
+      return { sprite: photo, isImage: true };
     }
     return {
-      sprite: this.getFallbackBadgeSprite(handle, ringColor),
-      isPhoto: false,
+      sprite: this.getFallbackBadgeSprite(label, ringColor),
+      isImage: false,
     };
   }
 
-  private bakeCircularPhotoSprite(img: HTMLImageElement): AvatarSpriteSource | null {
+  private bakeCircularImageSprite(img: HTMLImageElement): SpriteSurface | null {
     const surface = createOffscreenSurface(this.spriteSize);
     if (!surface) {
       return null;
@@ -294,8 +299,7 @@ export class CircularAvatarCache {
     ctx.closePath();
     ctx.clip();
 
-    // Neutral light cool-gray backdrop for transparent PNG portraits
-    ctx.fillStyle = PEL_TOKENS.color.surfaceMuted;
+    ctx.fillStyle = this.palette.mutedBgColor;
     ctx.fillRect(0, 0, size, size);
 
     ctx.imageSmoothingEnabled = true;
@@ -308,17 +312,17 @@ export class CircularAvatarCache {
     return canvas;
   }
 
-  public getStats(): AvatarCacheStats {
+  public getStats(): SpriteCacheStats {
     return {
-      loadedPhotos: this.photoSprites.size,
-      pendingPhotos: this.loadingUrls.size,
-      failedPhotos: this.failedUrls.size,
+      loadedImages: this.imageSprites.size,
+      pendingImages: this.loadingUrls.size,
+      failedImages: this.failedUrls.size,
       fallbackBadges: this.fallbackSprites.size,
     };
   }
 
   public clear(): void {
-    this.photoSprites.clear();
+    this.imageSprites.clear();
     this.fallbackSprites.clear();
     this.loadingUrls.clear();
     this.failedUrls.clear();

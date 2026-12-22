@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  buildTimelineLayout,
-  type CameraState,
-  type Point2D,
-  TimelineCanvasRenderer,
-  type TimelineTransferEdgeLayout,
-} from "@pel/graph-engine";
+import { type CameraState, type Point2D, TimelineCanvasRenderer } from "@pel/graph-engine";
 import {
   type GraphFranchise,
   type GraphPlayer,
@@ -20,6 +14,16 @@ import {
 } from "@pel/shared";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildPelTimelineLayout,
+  createPelTimelineStyleResolver,
+  type PelColumnMeta,
+  type PelEdgeMeta,
+  type PelLaneMeta,
+  type PelTimelineEdgeLayout,
+  type PelTimelineInteraction,
+  type PelTimelineLayout,
+} from "@/adapters/pel-graph-adapter";
 import { useCanvasStore } from "@/stores/canvas-store";
 import { ArenaMinimap } from "./arena-minimap";
 import { EntityCommandBar } from "./entity-command-bar";
@@ -30,14 +34,20 @@ import { TimelineFilterPopovers } from "./timeline-filter-popovers";
 import { TransferHoverTooltip } from "./transfer-hover-tooltip";
 
 interface HoverState {
-  edge: TimelineTransferEdgeLayout | null;
+  edge: PelTimelineEdgeLayout | null;
   screenPos: Point2D | null;
 }
 
 export function TransferArenaClient() {
   const searchParams = useSearchParams();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const rendererRef = useRef<TimelineCanvasRenderer | null>(null);
+  const rendererRef = useRef<TimelineCanvasRenderer<
+    PelLaneMeta,
+    PelColumnMeta,
+    PelEdgeMeta,
+    PelTimelineInteraction
+  > | null>(null);
+  const layoutRef = useRef<PelTimelineLayout | null>(null);
   const appliedSearchKeyRef = useRef<string | null>(null);
   const pendingFocusRef = useRef<{ kind: "player" | "franchise"; id: string } | null>(null);
   const hasFittedOnceRef = useRef(false);
@@ -349,12 +359,12 @@ export function TransferArenaClient() {
     [selectedFranchiseIds],
   );
 
-  // 3. Build deterministic viewport-adaptive layout (cross-club arcs only, auto-hiding empty lanes)
+  // 3. Build deterministic viewport-adaptive layout via PEL adapter + domain-free graph-engine
   const layout = useMemo(() => {
     if (!graph) {
       return null;
     }
-    return buildTimelineLayout(graph, {
+    return buildPelTimelineLayout(graph, {
       filterOnlyTopBid,
       showStaffTransfers,
       optimizeLaneOrder,
@@ -376,6 +386,17 @@ export function TransferArenaClient() {
     collapsedVisibleFranchiseIds,
     viewportSize,
   ]);
+  layoutRef.current = layout;
+
+  const focusPlayerOnRenderer = useCallback((playerId: string, animated: boolean) => {
+    const renderer = rendererRef.current;
+    const currentLayout = layoutRef.current;
+    if (!renderer || !currentLayout) return;
+    const playerEdges = currentLayout.edges.filter((e) => e.meta.transfer.playerId === playerId);
+    if (playerEdges.length > 0) {
+      renderer.focusEdges(playerEdges, animated, 372);
+    }
+  }, []);
 
   const filterSignature = useMemo(
     () =>
@@ -404,14 +425,14 @@ export function TransferArenaClient() {
 
   // 4. Mount Canvas2D TimelineCanvasRenderer only while timeline view is active
   const handleSelectTransferFromCanvas = useCallback(
-    (edge: TimelineTransferEdgeLayout) => {
-      selectTransfer(edge.transfer.id, edge.transfer.playerId);
+    (edge: PelTimelineEdgeLayout) => {
+      selectTransfer(edge.meta.transfer.id, edge.meta.transfer.playerId);
     },
     [selectTransfer],
   );
 
   const handleHoverTransferFromCanvas = useCallback(
-    (edge: TimelineTransferEdgeLayout | null, screenPos: Point2D | null) => {
+    (edge: PelTimelineEdgeLayout | null, screenPos: Point2D | null) => {
       setHoverState((prev) => {
         if (!edge && !prev.edge) {
           return prev;
@@ -432,17 +453,29 @@ export function TransferArenaClient() {
       return;
     }
     hasFittedOnceRef.current = false;
+    const styleResolver = createPelTimelineStyleResolver(() => layoutRef.current);
     const renderer = new TimelineCanvasRenderer({
       canvas,
-      enableOptimization: true,
-      onCameraChange: (nextCam) => {
-        setCamera(nextCam);
+      styleResolver,
+      initialInteraction: {
+        focusedPlayerId: null,
+        focusedFranchiseId: null,
+        clubFocusDirection: "all",
+        selectedTransferId: null,
+        selectedSeasonCodes: [],
       },
-      onSelectTransfer: handleSelectTransferFromCanvas,
-      onHoverTransfer: handleHoverTransferFromCanvas,
-      onClickSeason: soloSeasonFilter,
-      onSelectBackground: () => {
-        clearFocus();
+      enableOptimization: true,
+      enableOffscreenCache: true,
+      callbacks: {
+        onCameraChange: (nextCam) => {
+          setCamera(nextCam);
+        },
+        onSelectEdge: handleSelectTransferFromCanvas,
+        onHoverEdge: handleHoverTransferFromCanvas,
+        onClickColumn: (col) => soloSeasonFilter(col.id),
+        onSelectBackground: () => {
+          clearFocus();
+        },
       },
     });
     rendererRef.current = renderer;
@@ -503,9 +536,9 @@ export function TransferArenaClient() {
       const target = pendingFocusRef.current;
       pendingFocusRef.current = null;
       if (target.kind === "player") {
-        renderer.focusPlayer(target.id, true);
+        focusPlayerOnRenderer(target.id, true);
       } else {
-        renderer.focusFranchise(target.id, true);
+        renderer.focusLane(target.id, true);
       }
       return;
     }
@@ -513,21 +546,31 @@ export function TransferArenaClient() {
     if (filterChanged && !shouldInitialFit && !viewportChanged) {
       renderer.fitAll(true);
     }
-  }, [activeView, layout, filterSignature, viewportSize.width, viewportSize.height]);
+  }, [
+    activeView,
+    layout,
+    filterSignature,
+    viewportSize.width,
+    viewportSize.height,
+    focusPlayerOnRenderer,
+  ]);
 
-  // 6. Sync highlight state to Timeline Canvas2D renderer & clear stale hover tooltips on focus change
+  // 6. Sync interaction state to Timeline Canvas2D renderer & clear stale hover tooltips on focus change
   useEffect(() => {
     if (activeView !== "timeline") {
       return;
     }
     setHoverState((prev) => (prev.edge ? { edge: null, screenPos: null } : prev));
-    rendererRef.current?.setHighlight({
-      focusedPlayerId,
-      focusedFranchiseId,
-      clubFocusDirection,
-      selectedTransferId,
-      selectedSeasonCodes,
-    });
+    rendererRef.current?.setInteraction(
+      {
+        focusedPlayerId,
+        focusedFranchiseId,
+        clubFocusDirection,
+        selectedTransferId,
+        selectedSeasonCodes,
+      },
+      true,
+    );
   }, [
     activeView,
     focusedPlayerId,
@@ -562,7 +605,7 @@ export function TransferArenaClient() {
     if (focusPlayerParam && playerById.has(focusPlayerParam)) {
       focusPlayer(focusPlayerParam);
       const hasVisibleEdge = layout.edges.some(
-        (edge) => edge.transfer.playerId === focusPlayerParam,
+        (edge) => edge.meta.transfer.playerId === focusPlayerParam,
       );
       const needsDisableTopBid = !hasVisibleEdge && filterOnlyTopBid;
       if (needsDisableTopBid) {
@@ -575,19 +618,22 @@ export function TransferArenaClient() {
           setActiveView("timeline");
         }
       } else {
-        rendererRef.current?.setHighlight({
-          focusedPlayerId: focusPlayerParam,
-          focusedFranchiseId: null,
-          selectedTransferId: null,
-        });
-        rendererRef.current?.focusPlayer(focusPlayerParam, false);
+        rendererRef.current?.setInteraction(
+          {
+            focusedPlayerId: focusPlayerParam,
+            focusedFranchiseId: null,
+            clubFocusDirection: "all",
+            selectedTransferId: null,
+            selectedSeasonCodes,
+          },
+          true,
+        );
+        focusPlayerOnRenderer(focusPlayerParam, false);
       }
     } else if (focusTeamParam && franchiseById.has(focusTeamParam)) {
-      // Use non-toggling setter so deep-linking back from `/teams/[id]` never toggles focus off
-      // when Zustand already holds the same `focusedFranchiseId`.
       setFocusedFranchise(focusTeamParam);
       const hasVisibleEdge = layout.edges.some(
-        (edge) => edge.fromFranchiseId === focusTeamParam || edge.toFranchiseId === focusTeamParam,
+        (edge) => edge.fromLaneId === focusTeamParam || edge.toLaneId === focusTeamParam,
       );
       const needsDisableTopBid = !hasVisibleEdge && filterOnlyTopBid;
       if (needsDisableTopBid) {
@@ -600,12 +646,17 @@ export function TransferArenaClient() {
           setActiveView("timeline");
         }
       } else {
-        rendererRef.current?.setHighlight({
-          focusedPlayerId: null,
-          focusedFranchiseId: focusTeamParam,
-          selectedTransferId: null,
-        });
-        rendererRef.current?.focusFranchise(focusTeamParam, false);
+        rendererRef.current?.setInteraction(
+          {
+            focusedPlayerId: null,
+            focusedFranchiseId: focusTeamParam,
+            clubFocusDirection: "all",
+            selectedTransferId: null,
+            selectedSeasonCodes,
+          },
+          true,
+        );
+        rendererRef.current?.focusLane(focusTeamParam, false);
       }
     }
   }, [
@@ -615,9 +666,11 @@ export function TransferArenaClient() {
     searchParams,
     activeView,
     filterOnlyTopBid,
+    selectedSeasonCodes,
     playerById,
     franchiseById,
     focusPlayer,
+    focusPlayerOnRenderer,
     setFocusedFranchise,
     setFilterOnlyTopBid,
     setActiveView,
@@ -673,7 +726,7 @@ export function TransferArenaClient() {
         return;
       }
       focusPlayer(playerId);
-      const hasVisibleEdge = layout?.edges.some((edge) => edge.transfer.playerId === playerId);
+      const hasVisibleEdge = layout?.edges.some((edge) => edge.meta.transfer.playerId === playerId);
       const hasScopeFilters = selectedSeasonCodes.length > 0 || selectedFranchiseIds.length > 0;
       if (!hasVisibleEdge && (filterOnlyTopBid || hasScopeFilters)) {
         pendingFocusRef.current = { kind: "player", id: playerId };
@@ -685,11 +738,12 @@ export function TransferArenaClient() {
         }
         return;
       }
-      rendererRef.current?.focusPlayer(playerId, true);
+      focusPlayerOnRenderer(playerId, true);
     },
     [
       activeView,
       focusPlayer,
+      focusPlayerOnRenderer,
       layout,
       filterOnlyTopBid,
       selectedSeasonCodes.length,
@@ -708,7 +762,7 @@ export function TransferArenaClient() {
       const willClear = focusedFranchiseId === franchiseId && focusedPlayerId === null;
       focusFranchise(franchiseId);
       if (!willClear) {
-        rendererRef.current?.focusFranchise(franchiseId, true);
+        rendererRef.current?.focusLane(franchiseId, true);
       }
     },
     [activeView, focusFranchise, focusedFranchiseId, focusedPlayerId],
@@ -727,7 +781,7 @@ export function TransferArenaClient() {
         clearFranchiseFilter();
         return;
       }
-      rendererRef.current?.focusFranchise(franchiseId, true);
+      rendererRef.current?.focusLane(franchiseId, true);
     },
     [activeView, setFocusedFranchise, layout, selectedFranchiseIds.length, clearFranchiseFilter],
   );
@@ -772,7 +826,7 @@ export function TransferArenaClient() {
       const willSelect = !(selectedTransferId === transferId && focusedPlayerId === playerId);
       toggleSelectTransfer(transferId, playerId);
       if (willSelect) {
-        rendererRef.current?.focusTransfer(transferId, true);
+        rendererRef.current?.focusEdge(String(transferId), true);
       }
     },
     [selectedTransferId, focusedPlayerId, toggleSelectTransfer],
@@ -798,8 +852,8 @@ export function TransferArenaClient() {
     let incoming = 0;
     let outgoing = 0;
     for (const edge of layout.edges) {
-      const isFrom = edge.fromFranchiseId === focusedFranchiseId;
-      const isTo = edge.toFranchiseId === focusedFranchiseId;
+      const isFrom = edge.fromLaneId === focusedFranchiseId;
+      const isTo = edge.toLaneId === focusedFranchiseId;
       if (isFrom || isTo) {
         all += 1;
         if (isTo) {
@@ -819,8 +873,8 @@ export function TransferArenaClient() {
     }
     const list: GraphTransfer[] = [];
     for (const edge of layout.edges) {
-      const isFrom = edge.fromFranchiseId === focusedFranchiseId;
-      const isTo = edge.toFranchiseId === focusedFranchiseId;
+      const isFrom = edge.fromLaneId === focusedFranchiseId;
+      const isTo = edge.toLaneId === focusedFranchiseId;
       if (!isFrom && !isTo) {
         continue;
       }
@@ -830,7 +884,7 @@ export function TransferArenaClient() {
       if (clubFocusDirection === "out" && !isFrom) {
         continue;
       }
-      list.push(edge.transfer);
+      list.push(edge.meta.transfer);
     }
     list.sort((a, b) => {
       if (a.isTopBid !== b.isTopBid) {
@@ -1140,9 +1194,9 @@ export function TransferArenaClient() {
           {/* Layer 2: Left DOM Full-Color 20x20 Crest Swimlane Rail (Chamfer surface #2) */}
           {layout && (
             <TeamSwimlaneRail
-              lanes={layout.lanes}
-              lanePitch={layout.lanePitch}
+              layout={layout}
               camera={camera}
+              viewportHeight={viewportSize.height}
               hasActiveFocus={hasActiveFocus}
               relatedFranchiseIds={relatedFranchiseIds}
               selectedFilterFranchiseIds={selectedFilterFranchiseIdSet}

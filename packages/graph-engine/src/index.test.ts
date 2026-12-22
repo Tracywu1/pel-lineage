@@ -1,17 +1,12 @@
-import { PEL_TOKENS } from "@pel/shared";
 import { describe, expect, it } from "vitest";
-import { computeLaneCenterY } from "./index.js";
+import { LOD_MACRO_MAX_ZOOM, LOD_STANDARD_MAX_ZOOM, resolveLodLevel } from "./index.js";
 
-describe("computeLaneCenterY", () => {
-  it("computes deterministic lane center coordinates from PEL_TOKENS geometry", () => {
-    const { rulerHeight, laneHeight, laneGap } = PEL_TOKENS.geometry;
-
-    expect(computeLaneCenterY(0)).toBe(rulerHeight + laneHeight / 2);
-    expect(computeLaneCenterY(2)).toBe(rulerHeight + 2 * (laneHeight + laneGap) + laneHeight / 2);
-  });
-
-  it("rejects negative or non-integer lane indices", () => {
-    expect(() => computeLaneCenterY(-1)).toThrow(RangeError);
-    expect(() => computeLaneCenterY(1.5)).toThrow(RangeError);
+describe("core LOD resolution", () => {
+  it("resolves macro, standard, and detail LOD levels from zoom thresholds", () => {
+    expect(resolveLodLevel(LOD_MACRO_MAX_ZOOM - 0.1)).toBe(0);
+    expect(resolveLodLevel(LOD_MACRO_MAX_ZOOM)).toBe(1);
+    expect(resolveLodLevel(LOD_STANDARD_MAX_ZOOM - 0.01)).toBe(1);
+    expect(resolveLodLevel(LOD_STANDARD_MAX_ZOOM)).toBe(2);
+    expect(resolveLodLevel(2.5)).toBe(2);
   });
 });

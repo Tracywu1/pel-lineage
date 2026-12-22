@@ -1,86 +1,86 @@
 import type { WorldBounds } from "./camera.js";
 
 export interface ForceSimulationNodeInput {
-  id: string;
-  primaryFranchiseId: string | null;
-  teammateCount: number;
-  topBidCount?: number;
+  readonly id: string;
+  readonly clusterId?: string | null;
+  readonly radius?: number;
+  readonly mass?: number;
+  readonly degree?: number;
+  readonly isCenterAnchor?: boolean;
 }
 
 export interface ForceSimulationEdgeInput {
-  source: string;
-  target: string;
-  sharedSeasonsCount: number;
+  readonly source: string;
+  readonly target: string;
+  readonly weight: number;
+  readonly restLength?: number;
+  readonly stiffness?: number;
 }
 
 export interface ForceSimulationOptions {
   /** Negative Coulomb charge strength (default: -420) */
-  chargeStrength?: number;
+  readonly chargeStrength?: number;
   /** Barnes-Hut opening angle threshold (default: 0.78) */
-  theta?: number;
+  readonly theta?: number;
   /** Base Hooke spring rest distance in world units (default: 108) */
-  linkDistance?: number;
+  readonly linkDistance?: number;
   /** Base Hooke spring stiffness (default: 0.22) */
-  linkStrength?: number;
+  readonly linkStrength?: number;
   /** Weak centering gravity pull toward (0, 0) (default: 0.024) */
-  centerStrength?: number;
-  /** Gentle club-constellation anchor pull keeping dynasties visually coherent (default: 0.055) */
-  clusterStrength?: number;
+  readonly centerStrength?: number;
+  /** Gentle cluster-sector anchor pull keeping communities coherent (default: 0.055) */
+  readonly clusterStrength?: number;
   /** Extra world-space padding around colliding node circles (default: 11) */
-  collisionPadding?: number;
+  readonly collisionPadding?: number;
   /** Initial annealing temperature alpha (default: 1.0) */
-  alpha?: number;
+  readonly alpha?: number;
   /** Convergence threshold below which simulation sleeps (default: 0.004) */
-  alphaMin?: number;
+  readonly alphaMin?: number;
   /** Exponential annealing decay per tick (default: 0.022) */
-  alphaDecay?: number;
+  readonly alphaDecay?: number;
   /** Velocity damping factor in [0, 1) (default: 0.42) */
-  velocityDecay?: number;
+  readonly velocityDecay?: number;
   /** Max displacement per tick to preserve numerical stability (default: 42) */
-  maxSpeed?: number;
-  /** Optional featured player ID anchored at the constellation center (0, 0) */
-  centerNodeId?: string | null;
+  readonly maxSpeed?: number;
+  /** Optional node ID anchored at the constellation center (0, 0) */
+  readonly centerNodeId?: string | null;
 }
 
-/** Featured player anchored at the enlarged C-position in the Teammate Relationship Graph (青稚) */
-export const FEATURED_CENTER_PLAYER_ID = "p_qzz_754a3056";
-
-interface IndexedEdge {
-  sourceIdx: number;
-  targetIdx: number;
-  sharedSeasonsCount: number;
-  restLength: number;
-  stiffness: number;
-}
-
-interface BarnesHutNode {
-  minX: number;
-  minY: number;
-  size: number;
-  mass: number;
-  cx: number;
-  cy: number;
-  pointIndex: number; // >= 0 for single-body leaf, -1 for internal/multi-body
-  children:
-    | [BarnesHutNode | null, BarnesHutNode | null, BarnesHutNode | null, BarnesHutNode | null]
-    | null;
+/**
+ * Packed flat TypedArray representation of a force graph suitable for zero-copy
+ * Transferable initialization across Web Worker boundaries (zero JS object cloning).
+ */
+export interface PackedForceGraphBuffers {
+  readonly nodeCount: number;
+  readonly edgeCount: number;
+  readonly clusterCount: number;
+  readonly centerNodeIndex: number;
+  readonly nodeRadii: Float32Array;
+  readonly nodeMasses: Float32Array;
+  /** Cluster sector index [0..clusterCount-1], or -1 for unclustered */
+  readonly nodeClusterIndices: Int32Array;
+  /** Deterministic per-node hash seed for reproducible spiral jitter */
+  readonly nodeHashSeeds: Uint32Array;
+  readonly edgeSources: Uint32Array;
+  readonly edgeTargets: Uint32Array;
+  readonly edgeRestLengths: Float32Array;
+  readonly edgeStiffnesses: Float32Array;
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const MIN_DIST_SQ = 16; // Softening radius^2 = 4^2 to prevent infinite Coulomb spikes
+const MIN_DIST_SQ = 16;
 const MAX_BH_DEPTH = 14;
+const UNCLUSTERED_SECTOR_KEY = "__unclustered__";
 
 /**
- * Deterministic visual node radius (in world px) shared by ForceSimulation collision
- * avoidance and TeammateCanvasRenderer.
+ * Deterministic visual node radius helper (world px) from node degree and optional bonus.
  */
-export function computeTeammateNodeRadius(teammateCount: number, topBidCount = 0): number {
-  const degreeRadius = 4.6 + Math.sqrt(Math.max(0, teammateCount)) * 1.45;
-  const marqueeBonus = topBidCount > 0 ? 1.2 : 0;
-  return Math.min(13.5, degreeRadius + marqueeBonus);
+export function computeDegreeNodeRadius(degree: number, bonus = 0): number {
+  const degreeRadius = 4.6 + Math.sqrt(Math.max(0, degree)) * 1.45;
+  return Math.min(13.5, degreeRadius + bonus);
 }
 
-function hashStringDeterministic(input: string): number {
+export function hashStringDeterministic(input: string): number {
   let h = 2166136261;
   for (let i = 0; i < input.length; i += 1) {
     h ^= input.charCodeAt(i);
@@ -89,116 +89,136 @@ function hashStringDeterministic(input: string): number {
   return h >>> 0;
 }
 
-function createBhNode(minX: number, minY: number, size: number): BarnesHutNode {
-  return {
-    minX,
-    minY,
-    size,
-    mass: 0,
-    cx: 0,
-    cy: 0,
-    pointIndex: -1,
-    children: null,
-  };
-}
+/**
+ * Packs node/edge arrays into flat TypedArrays for instant zero-copy Worker handoff.
+ */
+export function packForceGraphBuffers(
+  nodes: readonly ForceSimulationNodeInput[],
+  edges: readonly ForceSimulationEdgeInput[],
+  options?: Pick<ForceSimulationOptions, "linkDistance" | "linkStrength" | "centerNodeId">,
+): PackedForceGraphBuffers {
+  const nodeCount = nodes.length;
+  const baseLinkDistance = options?.linkDistance ?? 108;
+  const baseLinkStrength = options?.linkStrength ?? 0.22;
+  const centerNodeId = options?.centerNodeId ?? null;
 
-function getQuadrantIndex(node: BarnesHutNode, x: number, y: number): 0 | 1 | 2 | 3 {
-  const half = node.size * 0.5;
-  const right = x >= node.minX + half;
-  const bottom = y >= node.minY + half;
-  if (!bottom && !right) {
-    return 0;
-  }
-  if (!bottom && right) {
-    return 1;
-  }
-  if (bottom && !right) {
-    return 2;
-  }
-  return 3;
-}
+  const nodeIndexById = new Map<string, number>();
+  const clusterOrder: string[] = [];
+  const clusterSet = new Set<string>();
 
-function createChildBhNode(parent: BarnesHutNode, q: 0 | 1 | 2 | 3): BarnesHutNode {
-  const half = parent.size * 0.5;
-  const minX = q === 1 || q === 3 ? parent.minX + half : parent.minX;
-  const minY = q === 2 || q === 3 ? parent.minY + half : parent.minY;
-  return createBhNode(minX, minY, half);
-}
+  const nodeRadii = new Float32Array(nodeCount);
+  const nodeMasses = new Float32Array(nodeCount);
+  const nodeClusterIndices = new Int32Array(nodeCount);
+  const nodeHashSeeds = new Uint32Array(nodeCount);
+  let centerNodeIndex = -1;
 
-function insertBhBody(
-  node: BarnesHutNode,
-  idx: number,
-  x: number,
-  y: number,
-  mass: number,
-  xs: Float64Array,
-  ys: Float64Array,
-  masses: Float64Array,
-  depth: number,
-): void {
-  if (node.mass === 0) {
-    node.mass = mass;
-    node.cx = x;
-    node.cy = y;
-    node.pointIndex = idx;
-    return;
-  }
+  for (let i = 0; i < nodeCount; i += 1) {
+    const node = nodes[i];
+    if (!node) {
+      continue;
+    }
+    nodeIndexById.set(node.id, i);
+    const isCenter =
+      Boolean(node.isCenterAnchor) || (centerNodeId !== null && node.id === centerNodeId);
+    if (isCenter && centerNodeIndex === -1) {
+      centerNodeIndex = i;
+    }
+    const baseRadius = node.radius ?? computeDegreeNodeRadius(node.degree ?? 0);
+    nodeRadii[i] = isCenter ? Math.max(baseRadius * 2.1, 28) : baseRadius;
+    nodeMasses[i] =
+      node.mass ??
+      (isCenter ? 3.4 : 1 + Math.min(2.2, Math.sqrt(Math.max(1, node.degree ?? 1)) * 0.25));
+    nodeHashSeeds[i] = hashStringDeterministic(node.id);
 
-  // Update center of mass incrementally
-  const totalMass = node.mass + mass;
-  node.cx = (node.cx * node.mass + x * mass) / totalMass;
-  node.cy = (node.cy * node.mass + y * mass) / totalMass;
-  node.mass = totalMass;
-
-  if (depth >= MAX_BH_DEPTH || node.size <= 1e-3) {
-    node.pointIndex = -1;
-    return;
-  }
-
-  if (node.children === null) {
-    node.children = [null, null, null, null];
-    const existingIdx = node.pointIndex;
-    node.pointIndex = -1;
-    if (existingIdx >= 0) {
-      const ex = xs[existingIdx] ?? 0;
-      const ey = ys[existingIdx] ?? 0;
-      const em = masses[existingIdx] ?? 1;
-      const eq = getQuadrantIndex(node, ex, ey);
-      let child = node.children[eq];
-      if (!child) {
-        child = createChildBhNode(node, eq);
-        node.children[eq] = child;
-      }
-      insertBhBody(child, existingIdx, ex, ey, em, xs, ys, masses, depth + 1);
+    const key = node.clusterId ?? UNCLUSTERED_SECTOR_KEY;
+    if (!clusterSet.has(key)) {
+      clusterSet.add(key);
+      clusterOrder.push(key);
     }
   }
 
-  const q = getQuadrantIndex(node, x, y);
-  let child = node.children[q];
-  if (!child) {
-    child = createChildBhNode(node, q);
-    node.children[q] = child;
+  clusterOrder.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const sectorIndexByCluster = new Map<string, number>();
+  for (let i = 0; i < clusterOrder.length; i += 1) {
+    const key = clusterOrder[i];
+    if (key !== undefined) {
+      sectorIndexByCluster.set(key, i);
+    }
   }
-  insertBhBody(child, idx, x, y, mass, xs, ys, masses, depth + 1);
+
+  for (let i = 0; i < nodeCount; i += 1) {
+    const node = nodes[i];
+    if (!node?.clusterId) {
+      nodeClusterIndices[i] = -(sectorIndexByCluster.get(UNCLUSTERED_SECTOR_KEY) ?? 0) - 1;
+      continue;
+    }
+    nodeClusterIndices[i] = sectorIndexByCluster.get(node.clusterId) ?? 0;
+  }
+
+  // Filter & precompute edge spring parameters
+  const validSources: number[] = [];
+  const validTargets: number[] = [];
+  const validRestLengths: number[] = [];
+  const validStiffnesses: number[] = [];
+
+  for (let i = 0; i < edges.length; i += 1) {
+    const e = edges[i];
+    if (!e) {
+      continue;
+    }
+    const sIdx = nodeIndexById.get(e.source);
+    const tIdx = nodeIndexById.get(e.target);
+    if (sIdx === undefined || tIdx === undefined || sIdx === tIdx) {
+      continue;
+    }
+    const weight = Math.max(1, e.weight);
+    const weightBoost = weight === 1 ? 0.45 : 1 + 0.34 * Math.log2(1 + weight);
+    const restLength =
+      e.restLength ??
+      (weight === 1
+        ? Math.max(92, baseLinkDistance * 1.12)
+        : Math.max(38, baseLinkDistance / (1 + 0.16 * Math.min(weight - 1, 7))));
+    const stiffness = e.stiffness ?? Math.min(0.85, baseLinkStrength * weightBoost);
+    validSources.push(sIdx);
+    validTargets.push(tIdx);
+    validRestLengths.push(restLength);
+    validStiffnesses.push(stiffness);
+  }
+
+  const edgeCount = validSources.length;
+  return {
+    nodeCount,
+    edgeCount,
+    clusterCount: Math.max(1, clusterOrder.length),
+    centerNodeIndex,
+    nodeRadii,
+    nodeMasses,
+    nodeClusterIndices,
+    nodeHashSeeds,
+    edgeSources: Uint32Array.from(validSources),
+    edgeTargets: Uint32Array.from(validTargets),
+    edgeRestLengths: Float32Array.from(validRestLengths),
+    edgeStiffnesses: Float32Array.from(validStiffnesses),
+  };
 }
 
 /**
  * Pure TypeScript deterministic force-directed layout simulation.
- * Runs identically in Node.js (Vitest/benchmarks) and browser Web Workers.
- *
- * Forces:
- *  1. Barnes-Hut Quadtree Coulomb repulsion (O(N log N))
- *  2. Shared-season-weighted Hooke spring attraction along co-stint edges
- *  3. Weak centering gravity toward (0, 0)
- *  4. Circle-radius collision avoidance
+ * Hot-path zero-allocation architecture:
+ *  1. Flat Structure-of-Arrays (SoA) Barnes-Hut Quadtree in reusable TypedArrays (O(N log N))
+ *  2. Flat TypedArray Hooke spring attraction
+ *  3. Weak centering & cluster-sector anchor gravity
+ *  4. Zero-allocation numeric open-addressed spatial hash for circle-radius collision avoidance
  */
 export class ForceSimulation {
   public readonly nodeCount: number;
   public readonly edgeCount: number;
 
-  private readonly nodeIds: string[];
   private readonly nodeIndexById: Map<string, number>;
-  private readonly edges: IndexedEdge[];
+  private readonly edgeSources: Uint32Array;
+  private readonly edgeTargets: Uint32Array;
+  private readonly edgeRestLengths: Float32Array;
+  private readonly edgeStiffnesses: Float32Array;
 
   private readonly x: Float64Array;
   private readonly y: Float64Array;
@@ -212,6 +232,29 @@ export class ForceSimulation {
   private readonly hasClusterAnchor: Uint8Array;
   private readonly anchorX: Float64Array;
   private readonly anchorY: Float64Array;
+
+  // Flat SoA Barnes-Hut Quadtree buffers (reused across ticks, 0 object allocations)
+  private bhCapacity: number;
+  private bhCount = 0;
+  private bhMinX: Float64Array;
+  private bhMinY: Float64Array;
+  private bhSize: Float64Array;
+  private bhMass: Float64Array;
+  private bhCx: Float64Array;
+  private bhCy: Float64Array;
+  private bhPointIdx: Int32Array;
+  private bhHasChildren: Uint8Array;
+  private bhChildren: Int32Array; // 4 ints per BH node, -1 = null
+  private bhStack: Int32Array;
+
+  // Zero-allocation numeric spatial hash buffers for collision avoidance
+  private readonly hashMask: number;
+  private readonly hashKeys: Int32Array;
+  private readonly hashStamps: Int32Array;
+  private readonly hashHeads: Int32Array;
+  private readonly hashNext: Int32Array;
+  private hashCurrentStamp = 0;
+  private readonly maxNodeRadius: number;
 
   private readonly chargeStrength: number;
   private readonly thetaSq: number;
@@ -229,16 +272,44 @@ export class ForceSimulation {
   private tickCount = 0;
 
   constructor(
-    nodes: readonly ForceSimulationNodeInput[],
-    edges: readonly ForceSimulationEdgeInput[],
-    options?: ForceSimulationOptions,
+    nodesOrPacked: readonly ForceSimulationNodeInput[] | PackedForceGraphBuffers,
+    edgesOrOptions?: readonly ForceSimulationEdgeInput[] | ForceSimulationOptions,
+    maybeOptions?: ForceSimulationOptions,
   ) {
-    this.nodeCount = nodes.length;
+    let packed: PackedForceGraphBuffers;
+    let options: ForceSimulationOptions | undefined;
+    this.nodeIndexById = new Map<string, number>();
+
+    if (Array.isArray(nodesOrPacked)) {
+      const nodes = nodesOrPacked as readonly ForceSimulationNodeInput[];
+      const edges = Array.isArray(edgesOrOptions)
+        ? (edgesOrOptions as readonly ForceSimulationEdgeInput[])
+        : [];
+      options = maybeOptions;
+      for (let i = 0; i < nodes.length; i += 1) {
+        const n = nodes[i];
+        if (n) {
+          this.nodeIndexById.set(n.id, i);
+        }
+      }
+      packed = packForceGraphBuffers(nodes, edges, options);
+    } else {
+      packed = nodesOrPacked as PackedForceGraphBuffers;
+      options = (Array.isArray(edgesOrOptions) ? maybeOptions : edgesOrOptions) as
+        | ForceSimulationOptions
+        | undefined;
+    }
+
+    this.nodeCount = packed.nodeCount;
+    this.edgeCount = packed.edgeCount;
+    this.edgeSources = packed.edgeSources;
+    this.edgeTargets = packed.edgeTargets;
+    this.edgeRestLengths = packed.edgeRestLengths;
+    this.edgeStiffnesses = packed.edgeStiffnesses;
+
     this.chargeStrength = options?.chargeStrength ?? -420;
     const theta = options?.theta ?? 0.78;
     this.thetaSq = theta * theta;
-    const baseLinkDistance = options?.linkDistance ?? 108;
-    const baseLinkStrength = options?.linkStrength ?? 0.22;
     this.centerStrength = options?.centerStrength ?? 0.024;
     this.clusterStrength = options?.clusterStrength ?? 0.055;
     this.collisionPadding = options?.collisionPadding ?? 11;
@@ -247,11 +318,8 @@ export class ForceSimulation {
     this.alphaDecay = options?.alphaDecay ?? 0.022;
     this.velocityDecay = options?.velocityDecay ?? 0.42;
     this.maxSpeed = options?.maxSpeed ?? 42;
-    const centerNodeId =
-      options?.centerNodeId === undefined ? FEATURED_CENTER_PLAYER_ID : options.centerNodeId;
+    this.centerNodeIndex = packed.centerNodeIndex;
 
-    this.nodeIds = new Array<string>(this.nodeCount);
-    this.nodeIndexById = new Map<string, number>();
     this.x = new Float64Array(this.nodeCount);
     this.y = new Float64Array(this.nodeCount);
     this.vx = new Float64Array(this.nodeCount);
@@ -265,54 +333,22 @@ export class ForceSimulation {
     this.anchorX = new Float64Array(this.nodeCount);
     this.anchorY = new Float64Array(this.nodeCount);
 
-    // Deterministic franchise sector clustering for initial placement
-    const franchiseOrder: string[] = [];
-    const franchiseSet = new Set<string>();
-    let resolvedCenterIdx = -1;
-    for (let i = 0; i < nodes.length; i += 1) {
-      const node = nodes[i];
-      if (!node) {
-        continue;
-      }
-      this.nodeIds[i] = node.id;
-      this.nodeIndexById.set(node.id, i);
-      const isCenterFeatured = centerNodeId !== null && node.id === centerNodeId;
-      if (isCenterFeatured) {
-        resolvedCenterIdx = i;
-      }
-      const baseRadius = computeTeammateNodeRadius(node.teammateCount, node.topBidCount ?? 0);
-      this.radii[i] = isCenterFeatured ? Math.max(baseRadius * 2.1, 28) : baseRadius;
-      this.masses[i] = isCenterFeatured
-        ? 3.4
-        : 1 + Math.min(2.2, Math.sqrt(Math.max(1, node.teammateCount)) * 0.25);
-
-      const sectorKey = node.primaryFranchiseId ?? "__free_agent__";
-      if (!franchiseSet.has(sectorKey)) {
-        franchiseSet.add(sectorKey);
-        franchiseOrder.push(sectorKey);
-      }
+    let maxR = 13.5;
+    for (let i = 0; i < this.nodeCount; i += 1) {
+      const r = packed.nodeRadii[i] ?? 6;
+      this.radii[i] = r;
+      if (r > maxR) maxR = r;
+      this.masses[i] = packed.nodeMasses[i] ?? 1;
     }
-    this.centerNodeIndex = resolvedCenterIdx;
-    franchiseOrder.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    this.maxNodeRadius = maxR;
 
-    const sectorIndexByFranchise = new Map<string, number>();
-    for (let i = 0; i < franchiseOrder.length; i += 1) {
-      const key = franchiseOrder[i];
-      if (key !== undefined) {
-        sectorIndexByFranchise.set(key, i);
-      }
-    }
-
-    const sectorCount = Math.max(1, franchiseOrder.length);
+    // Deterministic cluster-sector golden-angle initial placement
+    const sectorCount = Math.max(1, packed.clusterCount);
     const sectorRingRadius =
       sectorCount <= 1 ? 0 : Math.max(210, Math.sqrt(Math.max(1, this.nodeCount)) * 26);
     const countInSector = new Int32Array(sectorCount);
 
-    for (let i = 0; i < nodes.length; i += 1) {
-      const node = nodes[i];
-      if (!node) {
-        continue;
-      }
+    for (let i = 0; i < this.nodeCount; i += 1) {
       if (i === this.centerNodeIndex) {
         this.hasClusterAnchor[i] = 1;
         this.anchorX[i] = 0;
@@ -322,8 +358,11 @@ export class ForceSimulation {
         continue;
       }
 
-      const sectorKey = node.primaryFranchiseId ?? "__free_agent__";
-      const sectorIdx = sectorIndexByFranchise.get(sectorKey) ?? 0;
+      const rawCluster = packed.nodeClusterIndices[i] ?? -1;
+      const hasCluster = rawCluster >= 0;
+      const sectorIdx = hasCluster
+        ? rawCluster % sectorCount
+        : Math.abs(-rawCluster - 1) % sectorCount;
       const localOrder = countInSector[sectorIdx] ?? 0;
       countInSector[sectorIdx] = localOrder + 1;
 
@@ -331,14 +370,13 @@ export class ForceSimulation {
       const centerX = Math.cos(sectorAngle) * sectorRingRadius;
       const centerY = Math.sin(sectorAngle) * sectorRingRadius;
 
-      if (node.primaryFranchiseId && sectorCount > 1) {
+      if (hasCluster && sectorCount > 1) {
         this.hasClusterAnchor[i] = 1;
         this.anchorX[i] = centerX;
         this.anchorY[i] = centerY;
       }
 
-      // Golden-angle spiral inside each club sector with deterministic hash jitter
-      const hash = hashStringDeterministic(node.id);
+      const hash = packed.nodeHashSeeds[i] ?? i;
       const localRadius = 18 + Math.sqrt(localOrder + 1) * 18;
       const localAngle = localOrder * GOLDEN_ANGLE + ((hash % 360) * Math.PI) / 1800;
 
@@ -346,36 +384,36 @@ export class ForceSimulation {
       this.y[i] = centerY + Math.sin(localAngle) * localRadius;
     }
 
-    // Pre-index edges with sharedSeasonsCount-weighted Hooke parameters
-    // 1-season transient edges pull softly so distinct club dynasties do not collapse into a hairball
-    const indexedEdges: IndexedEdge[] = [];
-    for (let i = 0; i < edges.length; i += 1) {
-      const e = edges[i];
-      if (!e) {
-        continue;
-      }
-      const sIdx = this.nodeIndexById.get(e.source);
-      const tIdx = this.nodeIndexById.get(e.target);
-      if (sIdx === undefined || tIdx === undefined || sIdx === tIdx) {
-        continue;
-      }
-      const shared = Math.max(1, e.sharedSeasonsCount);
-      const weightBoost = shared === 1 ? 0.45 : 1 + 0.34 * Math.log2(1 + shared);
-      const restLength =
-        shared === 1
-          ? Math.max(92, baseLinkDistance * 1.12)
-          : Math.max(38, baseLinkDistance / (1 + 0.16 * Math.min(shared - 1, 7)));
-      const stiffness = Math.min(0.85, baseLinkStrength * weightBoost);
-      indexedEdges.push({
-        sourceIdx: sIdx,
-        targetIdx: tIdx,
-        sharedSeasonsCount: shared,
-        restLength,
-        stiffness,
-      });
+    // Pre-allocate flat Barnes-Hut pool
+    this.bhCapacity = Math.max(64, this.nodeCount * 4);
+    this.bhMinX = new Float64Array(this.bhCapacity);
+    this.bhMinY = new Float64Array(this.bhCapacity);
+    this.bhSize = new Float64Array(this.bhCapacity);
+    this.bhMass = new Float64Array(this.bhCapacity);
+    this.bhCx = new Float64Array(this.bhCapacity);
+    this.bhCy = new Float64Array(this.bhCapacity);
+    this.bhPointIdx = new Int32Array(this.bhCapacity);
+    this.bhHasChildren = new Uint8Array(this.bhCapacity);
+    this.bhChildren = new Int32Array(this.bhCapacity * 4);
+    this.bhStack = new Int32Array(Math.max(128, MAX_BH_DEPTH * 8));
+
+    // Power-of-two spatial hash table size >= 2 * nodeCount
+    let tableSize = 64;
+    while (tableSize < this.nodeCount * 2 + 16) {
+      tableSize <<= 1;
     }
-    this.edges = indexedEdges;
-    this.edgeCount = indexedEdges.length;
+    this.hashMask = tableSize - 1;
+    this.hashKeys = new Int32Array(tableSize);
+    this.hashStamps = new Int32Array(tableSize);
+    this.hashHeads = new Int32Array(tableSize);
+    this.hashNext = new Int32Array(Math.max(1, this.nodeCount));
+  }
+
+  public static fromPackedBuffers(
+    packed: PackedForceGraphBuffers,
+    options?: ForceSimulationOptions,
+  ): ForceSimulation {
+    return new ForceSimulation(packed, options);
   }
 
   public getAlpha(): number {
@@ -421,10 +459,6 @@ export class ForceSimulation {
     }
   }
 
-  /**
-   * Pins a node at world coordinates (wx, wy) during interactive dragging and keeps
-   * the simulation warm so connected teammates dynamically follow.
-   */
   public pin(index: number, wx: number, wy: number): void {
     if (index < 0 || index >= this.nodeCount) {
       return;
@@ -465,9 +499,6 @@ export class ForceSimulation {
     }
   }
 
-  /**
-   * Total kinetic energy (0.5 * sum(vx^2 + vy^2)), useful for convergence verification.
-   */
   public getKineticEnergy(): number {
     let sum = 0;
     for (let i = 0; i < this.nodeCount; i += 1) {
@@ -504,8 +535,8 @@ export class ForceSimulation {
   }
 
   /**
-   * Exports packed world coordinates [x0, y0, x1, y1, ...] into a Float32Array
-   * ready for zero-copy Transferable transfer across Web Worker boundaries.
+   * Exports packed world coordinates [x0, y0, x1, y1, ...] directly into `target`
+   * (zero allocations when `target` is a recycled double-buffer Float32Array).
    */
   public exportPositions(target?: Float32Array): Float32Array {
     const out =
@@ -519,9 +550,6 @@ export class ForceSimulation {
     return out;
   }
 
-  /**
-   * Runs `steps` physics ticks and returns the remaining `alpha`.
-   */
   public tick(steps = 1): number {
     if (this.nodeCount <= 1) {
       this.alpha = 0;
@@ -539,21 +567,200 @@ export class ForceSimulation {
     return this.alpha;
   }
 
+  private ensureBhCapacity(required: number): void {
+    if (required <= this.bhCapacity) {
+      return;
+    }
+    let nextCap = this.bhCapacity;
+    while (nextCap < required) {
+      nextCap <<= 1;
+    }
+    const growF64 = (src: Float64Array): Float64Array => {
+      const dst = new Float64Array(nextCap);
+      dst.set(src);
+      return dst;
+    };
+    const growI32 = (src: Int32Array, scale = 1): Int32Array => {
+      const dst = new Int32Array(nextCap * scale);
+      dst.set(src);
+      return dst;
+    };
+    const growU8 = (src: Uint8Array): Uint8Array => {
+      const dst = new Uint8Array(nextCap);
+      dst.set(src);
+      return dst;
+    };
+
+    this.bhMinX = growF64(this.bhMinX);
+    this.bhMinY = growF64(this.bhMinY);
+    this.bhSize = growF64(this.bhSize);
+    this.bhMass = growF64(this.bhMass);
+    this.bhCx = growF64(this.bhCx);
+    this.bhCy = growF64(this.bhCy);
+    this.bhPointIdx = growI32(this.bhPointIdx);
+    this.bhHasChildren = growU8(this.bhHasChildren);
+    this.bhChildren = growI32(this.bhChildren, 4);
+    this.bhCapacity = nextCap;
+  }
+
+  private allocBhNode(minX: number, minY: number, size: number): number {
+    const id = this.bhCount;
+    if (id >= this.bhCapacity) {
+      this.ensureBhCapacity(id + 1);
+    }
+    this.bhCount = id + 1;
+    this.bhMinX[id] = minX;
+    this.bhMinY[id] = minY;
+    this.bhSize[id] = size;
+    this.bhMass[id] = 0;
+    this.bhCx[id] = 0;
+    this.bhCy[id] = 0;
+    this.bhPointIdx[id] = -1;
+    this.bhHasChildren[id] = 0;
+    const base = id * 4;
+    this.bhChildren[base] = -1;
+    this.bhChildren[base + 1] = -1;
+    this.bhChildren[base + 2] = -1;
+    this.bhChildren[base + 3] = -1;
+    return id;
+  }
+
+  private getOrCreateBhChild(parentId: number, q: number): number {
+    const slot = parentId * 4 + q;
+    const existing = this.bhChildren[slot] ?? -1;
+    if (existing !== -1) {
+      return existing;
+    }
+    const half = (this.bhSize[parentId] ?? 0) * 0.5;
+    const pMinX = this.bhMinX[parentId] ?? 0;
+    const pMinY = this.bhMinY[parentId] ?? 0;
+    const minX = q === 1 || q === 3 ? pMinX + half : pMinX;
+    const minY = q === 2 || q === 3 ? pMinY + half : pMinY;
+    const childId = this.allocBhNode(minX, minY, half);
+    this.bhChildren[slot] = childId;
+    return childId;
+  }
+
+  private insertBhBody(
+    rootId: number,
+    bodyIdx: number,
+    bx: number,
+    by: number,
+    bmass: number,
+  ): void {
+    let nodeId = rootId;
+    let depth = 0;
+
+    while (true) {
+      const currentMass = this.bhMass[nodeId] ?? 0;
+      if (currentMass === 0) {
+        this.bhMass[nodeId] = bmass;
+        this.bhCx[nodeId] = bx;
+        this.bhCy[nodeId] = by;
+        this.bhPointIdx[nodeId] = bodyIdx;
+        return;
+      }
+
+      const totalMass = currentMass + bmass;
+      this.bhCx[nodeId] = ((this.bhCx[nodeId] ?? 0) * currentMass + bx * bmass) / totalMass;
+      this.bhCy[nodeId] = ((this.bhCy[nodeId] ?? 0) * currentMass + by * bmass) / totalMass;
+      this.bhMass[nodeId] = totalMass;
+
+      const size = this.bhSize[nodeId] ?? 0;
+      if (depth >= MAX_BH_DEPTH || size <= 1e-3) {
+        this.bhPointIdx[nodeId] = -1;
+        return;
+      }
+
+      const half = size * 0.5;
+      const midX = (this.bhMinX[nodeId] ?? 0) + half;
+      const midY = (this.bhMinY[nodeId] ?? 0) + half;
+
+      if (this.bhHasChildren[nodeId] === 0) {
+        this.bhHasChildren[nodeId] = 1;
+        const existingIdx = this.bhPointIdx[nodeId] ?? -1;
+        this.bhPointIdx[nodeId] = -1;
+        if (existingIdx >= 0) {
+          const ex = this.x[existingIdx] ?? 0;
+          const ey = this.y[existingIdx] ?? 0;
+          const em = this.masses[existingIdx] ?? 1;
+          const eq = (ey >= midY ? 2 : 0) | (ex >= midX ? 1 : 0);
+          const existingChild = this.getOrCreateBhChild(nodeId, eq);
+          // Re-insert displaced leaf directly (shallow recursion only on leaf split)
+          this.insertBhBodyAtDepth(existingChild, existingIdx, ex, ey, em, depth + 1);
+        }
+      }
+
+      const q = (by >= midY ? 2 : 0) | (bx >= midX ? 1 : 0);
+      nodeId = this.getOrCreateBhChild(nodeId, q);
+      depth += 1;
+    }
+  }
+
+  private insertBhBodyAtDepth(
+    startNodeId: number,
+    bodyIdx: number,
+    bx: number,
+    by: number,
+    bmass: number,
+    startDepth: number,
+  ): void {
+    let nodeId = startNodeId;
+    let depth = startDepth;
+
+    while (true) {
+      const currentMass = this.bhMass[nodeId] ?? 0;
+      if (currentMass === 0) {
+        this.bhMass[nodeId] = bmass;
+        this.bhCx[nodeId] = bx;
+        this.bhCy[nodeId] = by;
+        this.bhPointIdx[nodeId] = bodyIdx;
+        return;
+      }
+
+      const totalMass = currentMass + bmass;
+      this.bhCx[nodeId] = ((this.bhCx[nodeId] ?? 0) * currentMass + bx * bmass) / totalMass;
+      this.bhCy[nodeId] = ((this.bhCy[nodeId] ?? 0) * currentMass + by * bmass) / totalMass;
+      this.bhMass[nodeId] = totalMass;
+
+      const size = this.bhSize[nodeId] ?? 0;
+      if (depth >= MAX_BH_DEPTH || size <= 1e-3) {
+        this.bhPointIdx[nodeId] = -1;
+        return;
+      }
+
+      const half = size * 0.5;
+      const midX = (this.bhMinX[nodeId] ?? 0) + half;
+      const midY = (this.bhMinY[nodeId] ?? 0) + half;
+
+      if (this.bhHasChildren[nodeId] === 0) {
+        this.bhHasChildren[nodeId] = 1;
+        const existingIdx = this.bhPointIdx[nodeId] ?? -1;
+        this.bhPointIdx[nodeId] = -1;
+        if (existingIdx >= 0) {
+          const ex = this.x[existingIdx] ?? 0;
+          const ey = this.y[existingIdx] ?? 0;
+          const em = this.masses[existingIdx] ?? 1;
+          const eq = (ey >= midY ? 2 : 0) | (ex >= midX ? 1 : 0);
+          const existingChild = this.getOrCreateBhChild(nodeId, eq);
+          this.insertBhBodyAtDepth(existingChild, existingIdx, ex, ey, em, depth + 1);
+        }
+      }
+
+      const q = (by >= midY ? 2 : 0) | (bx >= midX ? 1 : 0);
+      nodeId = this.getOrCreateBhChild(nodeId, q);
+      depth += 1;
+    }
+  }
+
   private stepOnce(): void {
-    // 1. Decay annealing temperature
     this.alpha += (this.alphaTarget - this.alpha) * this.alphaDecay;
     const alpha = this.alpha;
 
-    // 2. Coulomb repulsion via Barnes-Hut quadtree
     this.applyCoulombRepulsion(alpha);
-
-    // 3. Shared-season-weighted Hooke spring attraction
     this.applySpringAttraction(alpha);
-
-    // 4. Weak centering gravity
     this.applyCenterGravity(alpha);
 
-    // 5. Integrate velocities with damping & clamping
     const damp = 1 - this.velocityDecay;
     const maxSpeedSq = this.maxSpeed * this.maxSpeed;
     for (let i = 0; i < this.nodeCount; i += 1) {
@@ -584,7 +791,6 @@ export class ForceSimulation {
       this.y[i] = Number.isFinite(ny) ? ny : 0;
     }
 
-    // 6. Circle-radius collision avoidance
     this.applyCollisionAvoidance();
   }
 
@@ -592,7 +798,6 @@ export class ForceSimulation {
     const n = this.nodeCount;
     const charge = this.chargeStrength * alpha;
 
-    // For tiny graphs, exact pairwise is faster than allocating a tree
     if (n <= 40) {
       for (let i = 0; i < n; i += 1) {
         const xi = this.x[i] ?? 0;
@@ -622,7 +827,6 @@ export class ForceSimulation {
       return;
     }
 
-    // Build Barnes-Hut root covering all bodies
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
     let maxX = Number.NEGATIVE_INFINITY;
@@ -637,79 +841,86 @@ export class ForceSimulation {
     }
 
     const span = Math.max(10, maxX - minX, maxY - minY) + 4;
-    const root = createBhNode(minX - 2, minY - 2, span);
+    this.bhCount = 0;
+    const rootId = this.allocBhNode(minX - 2, minY - 2, span);
 
     for (let i = 0; i < n; i += 1) {
-      insertBhBody(
-        root,
-        i,
-        this.x[i] ?? 0,
-        this.y[i] ?? 0,
-        this.masses[i] ?? 1,
-        this.x,
-        this.y,
-        this.masses,
-        0,
-      );
+      this.insertBhBody(rootId, i, this.x[i] ?? 0, this.y[i] ?? 0, this.masses[i] ?? 1);
     }
 
     const thetaSq = this.thetaSq;
+    const stack = this.bhStack;
+
     for (let i = 0; i < n; i += 1) {
       if (this.pinned[i] === 1) {
         continue;
       }
-      this.accumulateBhForce(root, i, this.x[i] ?? 0, this.y[i] ?? 0, charge, thetaSq);
-    }
-  }
+      const px = this.x[i] ?? 0;
+      const py = this.y[i] ?? 0;
+      let accVx = 0;
+      let accVy = 0;
 
-  private accumulateBhForce(
-    node: BarnesHutNode,
-    idx: number,
-    px: number,
-    py: number,
-    charge: number,
-    thetaSq: number,
-  ): void {
-    if (node.mass === 0) {
-      return;
-    }
-    if (node.children === null && node.pointIndex === idx) {
-      return;
-    }
+      let sp = 0;
+      stack[sp] = rootId;
+      sp += 1;
 
-    let dx = node.cx - px;
-    let dy = node.cy - py;
-    let distSq = dx * dx + dy * dy;
+      while (sp > 0) {
+        sp -= 1;
+        const nodeId = stack[sp] ?? -1;
+        if (nodeId < 0) {
+          continue;
+        }
+        const mass = this.bhMass[nodeId] ?? 0;
+        if (mass === 0) {
+          continue;
+        }
+        const hasChildren = this.bhHasChildren[nodeId] === 1;
+        if (!hasChildren && this.bhPointIdx[nodeId] === i) {
+          continue;
+        }
 
-    if (node.children === null || (node.size * node.size) / Math.max(distSq, 1) < thetaSq) {
-      if (distSq < 1e-4) {
-        dx = (idx % 2 === 0 ? 1 : -1) * 0.5;
-        dy = (idx % 3 === 0 ? 1 : -1) * 0.5;
-        distSq = dx * dx + dy * dy;
+        let dx = (this.bhCx[nodeId] ?? 0) - px;
+        let dy = (this.bhCy[nodeId] ?? 0) - py;
+        let distSq = dx * dx + dy * dy;
+        const size = this.bhSize[nodeId] ?? 0;
+
+        if (!hasChildren || (size * size) / Math.max(distSq, 1) < thetaSq) {
+          if (distSq < 1e-4) {
+            dx = (i % 2 === 0 ? 1 : -1) * 0.5;
+            dy = (i % 3 === 0 ? 1 : -1) * 0.5;
+            distSq = dx * dx + dy * dy;
+          }
+          const softenedSq = distSq + MIN_DIST_SQ;
+          const factor = (charge * mass) / softenedSq;
+          accVx += dx * factor;
+          accVy += dy * factor;
+        } else {
+          const base = nodeId * 4;
+          for (let q = 0; q < 4; q += 1) {
+            const childId = this.bhChildren[base + q] ?? -1;
+            if (childId !== -1) {
+              stack[sp] = childId;
+              sp += 1;
+            }
+          }
+        }
       }
-      const softenedSq = distSq + MIN_DIST_SQ;
-      const factor = (charge * node.mass) / softenedSq;
-      this.vx[idx] = (this.vx[idx] ?? 0) + dx * factor;
-      this.vy[idx] = (this.vy[idx] ?? 0) + dy * factor;
-      return;
-    }
 
-    for (let q = 0; q < 4; q += 1) {
-      const child = node.children[q];
-      if (child) {
-        this.accumulateBhForce(child, idx, px, py, charge, thetaSq);
-      }
+      this.vx[i] = (this.vx[i] ?? 0) + accVx;
+      this.vy[i] = (this.vy[i] ?? 0) + accVy;
     }
   }
 
   private applySpringAttraction(alpha: number): void {
-    for (let i = 0; i < this.edges.length; i += 1) {
-      const edge = this.edges[i];
-      if (!edge) {
-        continue;
-      }
-      const s = edge.sourceIdx;
-      const t = edge.targetIdx;
+    const sources = this.edgeSources;
+    const targets = this.edgeTargets;
+    const restLengths = this.edgeRestLengths;
+    const stiffnesses = this.edgeStiffnesses;
+    const count = this.edgeCount;
+
+    for (let i = 0; i < count; i += 1) {
+      const s = sources[i] ?? 0;
+      const t = targets[i] ?? 0;
 
       let dx = (this.x[t] ?? 0) - (this.x[s] ?? 0);
       let dy = (this.y[t] ?? 0) - (this.y[s] ?? 0);
@@ -720,7 +931,8 @@ export class ForceSimulation {
         dist = Math.SQRT1_2;
       }
 
-      const displacement = ((dist - edge.restLength) / dist) * alpha * edge.stiffness;
+      const displacement =
+        ((dist - (restLengths[i] ?? 100)) / dist) * alpha * (stiffnesses[i] ?? 0.2);
       const fx = dx * displacement;
       const fy = dy * displacement;
 
@@ -745,7 +957,6 @@ export class ForceSimulation {
       const px = this.x[i] ?? 0;
       const py = this.y[i] ?? 0;
       if (i === this.centerNodeIndex) {
-        // Keep featured C-position player firmly anchored near the visual center (0, 0)
         const cPull = Math.min(0.65, 0.34 * Math.max(alpha, 0.15));
         this.vx[i] = (this.vx[i] ?? 0) - px * cPull;
         this.vy[i] = (this.vy[i] ?? 0) - py * cPull;
@@ -762,8 +973,35 @@ export class ForceSimulation {
     }
   }
 
+  private findOrInsertHashSlot(key: number, stamp: number): number {
+    const mask = this.hashMask;
+    let slot = Math.imul(key, 0x9e3779b1) & mask;
+    while (this.hashStamps[slot] === stamp) {
+      if (this.hashKeys[slot] === key) {
+        return slot;
+      }
+      slot = (slot + 1) & mask;
+    }
+    this.hashStamps[slot] = stamp;
+    this.hashKeys[slot] = key;
+    this.hashHeads[slot] = -1;
+    return slot;
+  }
+
+  private lookupHashHead(key: number, stamp: number): number {
+    const mask = this.hashMask;
+    let slot = Math.imul(key, 0x9e3779b1) & mask;
+    while (this.hashStamps[slot] === stamp) {
+      if (this.hashKeys[slot] === key) {
+        return this.hashHeads[slot] ?? -1;
+      }
+      slot = (slot + 1) & mask;
+    }
+    return -1;
+  }
+
   /**
-   * Spatial-hash-accelerated circle-radius collision avoidance preventing visual node overlap.
+   * Zero-allocation numeric open-addressed spatial hash collision avoidance.
    */
   private applyCollisionAvoidance(): void {
     const n = this.nodeCount;
@@ -772,20 +1010,24 @@ export class ForceSimulation {
     }
 
     const pad = this.collisionPadding;
-    const cellSize = (13.5 + pad) * 2.2;
+    const cellSize = (this.maxNodeRadius + pad) * 2.2;
     const invCell = 1 / cellSize;
-    const grid = new Map<string, number[]>();
+
+    // Increment stamp (handle rare 32-bit wrap safely)
+    this.hashCurrentStamp += 1;
+    if (this.hashCurrentStamp >= 0x7fffffff) {
+      this.hashStamps.fill(0);
+      this.hashCurrentStamp = 1;
+    }
+    const stamp = this.hashCurrentStamp;
 
     for (let i = 0; i < n; i += 1) {
       const gx = Math.floor((this.x[i] ?? 0) * invCell);
       const gy = Math.floor((this.y[i] ?? 0) * invCell);
-      const key = `${gx},${gy}`;
-      let bucket = grid.get(key);
-      if (!bucket) {
-        bucket = [];
-        grid.set(key, bucket);
-      }
-      bucket.push(i);
+      const key = ((gx & 0xffff) << 16) | (gy & 0xffff);
+      const slot = this.findOrInsertHashSlot(key, stamp);
+      this.hashNext[i] = this.hashHeads[slot] ?? -1;
+      this.hashHeads[slot] = i;
     }
 
     for (let i = 0; i < n; i += 1) {
@@ -796,54 +1038,50 @@ export class ForceSimulation {
       const gy = Math.floor(yi * invCell);
 
       for (let ox = -1; ox <= 1; ox += 1) {
+        const ngx = (gx + ox) & 0xffff;
         for (let oy = -1; oy <= 1; oy += 1) {
-          const bucket = grid.get(`${gx + ox},${gy + oy}`);
-          if (!bucket) {
-            continue;
-          }
-          for (let k = 0; k < bucket.length; k += 1) {
-            const j = bucket[k];
-            if (j === undefined || j <= i) {
-              continue;
+          const key = (ngx << 16) | ((gy + oy) & 0xffff);
+          let j = this.lookupHashHead(key, stamp);
+          while (j !== -1) {
+            if (j > i) {
+              const xj = this.x[j] ?? 0;
+              const yj = this.y[j] ?? 0;
+              const rj = (this.radii[j] ?? 6) + pad * 0.5;
+              const minDist = ri + rj;
+              let dx = xj - xi;
+              let dy = yj - yi;
+              const distSq = dx * dx + dy * dy;
+
+              if (distSq < minDist * minDist) {
+                let dist = Math.sqrt(distSq);
+                if (dist < 1e-4) {
+                  dx = 0.5;
+                  dy = 0.5;
+                  dist = Math.SQRT1_2;
+                }
+
+                const overlap = (minDist - dist) * 0.42;
+                const ux = (dx / dist) * overlap;
+                const uy = (dy / dist) * overlap;
+
+                const iPinned = this.pinned[i] === 1;
+                const jPinned = this.pinned[j] === 1;
+
+                if (!iPinned && !jPinned) {
+                  this.x[i] = (this.x[i] ?? 0) - ux;
+                  this.y[i] = (this.y[i] ?? 0) - uy;
+                  this.x[j] = (this.x[j] ?? 0) + ux;
+                  this.y[j] = (this.y[j] ?? 0) + uy;
+                } else if (!iPinned && jPinned) {
+                  this.x[i] = (this.x[i] ?? 0) - ux * 2;
+                  this.y[i] = (this.y[i] ?? 0) - uy * 2;
+                } else if (iPinned && !jPinned) {
+                  this.x[j] = (this.x[j] ?? 0) + ux * 2;
+                  this.y[j] = (this.y[j] ?? 0) + uy * 2;
+                }
+              }
             }
-            const xj = this.x[j] ?? 0;
-            const yj = this.y[j] ?? 0;
-            const rj = (this.radii[j] ?? 6) + pad * 0.5;
-            const minDist = ri + rj;
-            let dx = xj - xi;
-            let dy = yj - yi;
-            const distSq = dx * dx + dy * dy;
-
-            if (distSq >= minDist * minDist) {
-              continue;
-            }
-
-            let dist = Math.sqrt(distSq);
-            if (dist < 1e-4) {
-              dx = 0.5;
-              dy = 0.5;
-              dist = Math.SQRT1_2;
-            }
-
-            const overlap = (minDist - dist) * 0.42;
-            const ux = (dx / dist) * overlap;
-            const uy = (dy / dist) * overlap;
-
-            const iPinned = this.pinned[i] === 1;
-            const jPinned = this.pinned[j] === 1;
-
-            if (!iPinned && !jPinned) {
-              this.x[i] = (this.x[i] ?? 0) - ux;
-              this.y[i] = (this.y[i] ?? 0) - uy;
-              this.x[j] = (this.x[j] ?? 0) + ux;
-              this.y[j] = (this.y[j] ?? 0) + uy;
-            } else if (!iPinned && jPinned) {
-              this.x[i] = (this.x[i] ?? 0) - ux * 2;
-              this.y[i] = (this.y[i] ?? 0) - uy * 2;
-            } else if (iPinned && !jPinned) {
-              this.x[j] = (this.x[j] ?? 0) + ux * 2;
-              this.y[j] = (this.y[j] ?? 0) + uy * 2;
-            }
+            j = this.hashNext[j] ?? -1;
           }
         }
       }
