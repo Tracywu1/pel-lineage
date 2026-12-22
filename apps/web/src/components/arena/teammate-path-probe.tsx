@@ -432,7 +432,7 @@ export function TeammatePathProbe({
             <PlayerPickerInput
               id="teammate-path-target"
               label="终点"
-              placeholder="搜 ID / 别名（如 顾居居 / 领域 / 天宇）"
+              placeholder="搜 ID / 别名（如 雕稳健 / 麋鹿 / Aching）"
               selectedPlayer={targetNode}
               nodes={nodes}
               franchiseById={franchiseById}
