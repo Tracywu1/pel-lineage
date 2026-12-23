@@ -23,7 +23,9 @@ import {
   detectRasterExtFromBuffer,
   findExistingLocalAvatar,
   isDomesticOrManualSource,
+  LOW_RES_AVATAR_WIDTH_PX,
   loadAvatarSources,
+  readLocalAvatarWidthPx,
   saveAvatarSources,
   shouldReplaceAvatarSource,
   writePlayerAvatarFile,
@@ -51,6 +53,10 @@ const MISSING_ACTIVE_JSON_PATH = path.join(
 
 const BAIKE_OPENAPI_BASE =
   "https://baike.baidu.com/api/openapi/BaikeLemmaCardApi?scope=103&format=json&appid=379020&bk_length=600&bk_key=";
+
+/** Legacy PEL match-center CDN carrying the genuine 400x400 studio headshot per uid. */
+const TENCENT_LEGACY_PORTRAIT_PREFIX =
+  "https://game.gtimg.cn/images/gp/act/a20210207match_data/player/";
 const REQUEST_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const MIN_API_INTERVAL_MS = 320;
@@ -277,11 +283,26 @@ export function buildBosPortraitDownloadUrls(rawImageUrl: string): {
 }
 
 /**
+ * Both Tencent portrait CDNs key assets by the same numeric uid, but only the legacy match-center
+ * path serves a real 400x400 studio headshot. The current-season `res.hpjyesport.qq.com/hpjy/static/
+ * image/player/default/<season>/<uid>.png` asset is intrinsically 100x100, and asking its CDN for
+ * `imageMogr2/thumbnail/800x` returns a stretched copy rather than extra detail, so it must never be
+ * treated as the high-definition source.
+ */
+export function deriveTencentLegacyPortraitUrl(url: string): string | null {
+  const uid = url.match(
+    /\/player\/(?:default\/)?(?:\d{4}[A-Z]+[_A-Z0-9]*\/)?(\d{6,10})\.\w{3,4}(?:\?|$)/i,
+  )?.[1];
+  return uid ? `${TENCENT_LEGACY_PORTRAIT_PREFIX}${uid}.png` : null;
+}
+
+/**
  * Recursively extracts `{ names, clubHint, imageUrl, score }` player portrait candidates from arbitrary
  * Tencent PEL match-center JSON payloads (both live-harvested from `gp.qq.com` / `hpjy-op.tga.qq.com`
  * and manual DevTools exports).
  * Recognizes Tencent `icon` / `sHeadImg` / `sPhoto` fields, strips club prefixes like `杭州LGD・阿福`,
- * prioritizes 2026 PEL transparent PNG headshots on `res.hpjyesport.qq.com`, and rejects team logos/banners.
+ * prioritizes the 400x400 legacy match-center headshot over the 100x100 current-season thumbnail, and
+ * rejects team logos/banners.
  */
 export function extractTencentPlayerPortraits(payload: unknown): ExtractedTencentPortrait[] {
   const results: ExtractedTencentPortrait[] = [];
@@ -304,7 +325,9 @@ export function extractTencentPlayerPortraits(payload: unknown): ExtractedTencen
     }
     let score = 1;
     if (HEADSHOT_PREFERRED_FIELD_REGEX.test(key)) score += 10;
-    if (/res\.hpjyesport\.qq\.com\/.*\/player\//i.test(url)) score += 25;
+    if (url.startsWith(TENCENT_LEGACY_PORTRAIT_PREFIX)) score += 34;
+    else if (/res\.hpjyesport\.qq\.com\/.*\/player\/default\//i.test(url)) score -= 20;
+    else if (/res\.hpjyesport\.qq\.com\/.*\/player\//i.test(url)) score += 25;
     else if (/\/player\//i.test(url)) score += 15;
     if (/2026PEL_S2/i.test(url)) score += 12;
     else if (/2026PEL/i.test(url)) score += 8;
@@ -378,21 +401,37 @@ export function extractTencentPlayerPortraits(payload: unknown): ExtractedTencen
     }
 
     if (names.length > 0 && bestImageUrl && bestImageScore >= 0) {
-      const dedupeKey = `${names[0]?.toLowerCase() ?? ""}::${bestImageUrl}`;
+      const uniqueNames = [...new Set(names)];
+      const dedupeKey = `${uniqueNames[0]?.toLowerCase() ?? ""}::${bestImageUrl}`;
       if (!seenKeys.has(dedupeKey)) {
         seenKeys.add(dedupeKey);
         results.push({
-          names: [...new Set(names)],
+          names: uniqueNames,
           clubHint: derivedClubHint,
           imageUrl: bestImageUrl,
           score: bestImageScore,
         });
       }
+      // Offer the 400x400 legacy twin of a current-season thumbnail so the sharper asset wins while
+      // the original stays available if the legacy path 404s for that uid.
+      const legacyUrl = deriveTencentLegacyPortraitUrl(bestImageUrl);
+      if (legacyUrl && legacyUrl !== bestImageUrl) {
+        const legacyKey = `${uniqueNames[0]?.toLowerCase() ?? ""}::${legacyUrl}`;
+        if (!seenKeys.has(legacyKey)) {
+          seenKeys.add(legacyKey);
+          results.push({
+            names: uniqueNames,
+            clubHint: derivedClubHint,
+            imageUrl: legacyUrl,
+            score: bestImageScore + 40,
+          });
+        }
+      }
     }
   };
 
   visit(payload, null);
-  // Sort highest-quality official portraits first (2026PEL_S2 > older player CDN)
+  // Sort highest-quality official portraits first (400x400 legacy match center > older player CDN)
   return results.sort((a, b) => b.score - a.score);
 }
 
@@ -1178,10 +1217,17 @@ async function main(): Promise<void> {
     const existingRecord = sourcesRegistry[player.id];
     const existingLocal = await findExistingLocalAvatar(player.id);
 
-    // If a domestic/manual portrait already exists on disk and not refreshing, reuse it
+    // Reuse an existing domestic/manual portrait, unless it is a sub-HD thumbnail: a blurry
+    // `cn_official` headshot must not block the sharper 百科 candidate looked up below.
+    const existingWidthPx = existingLocal
+      ? ((await readLocalAvatarWidthPx(existingLocal.filePath)) ?? existingRecord?.width ?? null)
+      : null;
+    const existingIsSubHd = existingWidthPx !== null && existingWidthPx < LOW_RES_AVATAR_WIDTH_PX;
+
     if (
       existingRecord &&
       existingLocal &&
+      !existingIsSubHd &&
       isDomesticOrManualSource(existingRecord.source) &&
       !shouldReplaceAvatarSource(existingRecord.source, "cn_baike", {
         allowSameTierRefresh: refresh,

@@ -40,6 +40,14 @@ export const AVATAR_SOURCE_RANK: Readonly<Record<AvatarSourceTier, number>> = {
   liquipedia_commons: 30,
 };
 
+/**
+ * Tier rank expresses *provenance* preference (curated > domestic > Liquipedia), not sharpness.
+ * `cn_official` resolves to a fixed 100x100 headshot thumbnail on the Tencent CDN with no larger
+ * variant, so provenance rank alone must not be allowed to pin an avatar below HD sources.
+ */
+export const LOW_RES_AVATAR_WIDTH_PX = 200;
+export const HD_AVATAR_WIDTH_PX = 400;
+
 export interface AvatarSourceRecord {
   playerId: string;
   handle: string;
@@ -63,14 +71,22 @@ export function isDomesticOrManualSource(source: AvatarSourceTier | null | undef
 /**
  * Returns true when `incoming` is allowed to replace an existing local avatar of tier `existing`.
  * - Higher-rank sources always replace lower-rank sources (e.g. `cn_baike` replaces `liquipedia_*`).
- * - Lower-rank sources NEVER replace higher-rank sources (e.g. `liquipedia_*` never replaces `cn_*` or `manual_*`).
+ * - Lower-rank sources NEVER replace higher-rank sources (e.g. `liquipedia_*` never replaces `cn_*` or `manual_*`),
+ *   except for the resolution overrides below, which keep provenance rank from locking in a blurry thumbnail.
+ * - A genuinely HD incoming asset replaces an existing low-resolution one, whatever the tier.
+ * - A low-resolution incoming asset never replaces an existing HD one.
  * - Same-rank sources only replace when `allowSameTierRefresh` is true.
  * - `force` bypasses rank protection for manual re-runs.
  */
 export function shouldReplaceAvatarSource(
   existing: AvatarSourceTier | null | undefined,
   incoming: AvatarSourceTier,
-  options?: { allowSameTierRefresh?: boolean; force?: boolean },
+  options?: {
+    allowSameTierRefresh?: boolean;
+    force?: boolean;
+    existingWidthPx?: number | null;
+    incomingWidthPx?: number | null;
+  },
 ): boolean {
   if (!existing) {
     return true;
@@ -80,6 +96,24 @@ export function shouldReplaceAvatarSource(
   }
   const existingRank = AVATAR_SOURCE_RANK[existing];
   const incomingRank = AVATAR_SOURCE_RANK[incoming];
+  const existingWidth = options?.existingWidthPx ?? null;
+  const incomingWidth = options?.incomingWidthPx ?? null;
+  if (
+    existingWidth !== null &&
+    incomingWidth !== null &&
+    existingWidth < LOW_RES_AVATAR_WIDTH_PX &&
+    incomingWidth >= HD_AVATAR_WIDTH_PX
+  ) {
+    return true;
+  }
+  if (
+    existingWidth !== null &&
+    incomingWidth !== null &&
+    incomingWidth < LOW_RES_AVATAR_WIDTH_PX &&
+    existingWidth >= HD_AVATAR_WIDTH_PX
+  ) {
+    return false;
+  }
   if (incomingRank > existingRank) {
     return true;
   }
@@ -134,6 +168,76 @@ export function isValidRasterImageBuffer(buf: Buffer, ext: string): boolean {
   if (!detected) return false;
   if (ext === ".jpeg") return detected === ".jpg";
   return detected === ext;
+}
+
+/**
+ * Parses intrinsic pixel size from a PNG / JPEG / WEBP buffer without any image dependency.
+ * Returns `null` for unrecognized or truncated buffers.
+ */
+export function readRasterDimensions(
+  buffer: Buffer,
+): { readonly width: number; readonly height: number } | null {
+  if (buffer.length < 8) {
+    return null;
+  }
+  if (buffer[0] === 0x89 && buffer.subarray(1, 4).toString("ascii") === "PNG") {
+    if (buffer.length < 24) {
+      return null;
+    }
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  }
+  if (buffer[0] === 0xff && buffer[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < buffer.length) {
+      if (buffer[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      const marker = buffer[offset + 1] ?? -1;
+      const isSof =
+        marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+      if (isSof) {
+        return { height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7) };
+      }
+      offset += 2 + buffer.readUInt16BE(offset + 2);
+    }
+    return null;
+  }
+  if (
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    const format = buffer.subarray(12, 16).toString("ascii");
+    if (format === "VP8X" && buffer.length >= 30) {
+      return {
+        width: 1 + buffer.readUIntLE(24, 3),
+        height: 1 + buffer.readUIntLE(27, 3),
+      };
+    }
+    if (format === "VP8L" && buffer.length >= 25) {
+      const bits = buffer.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    if (format === "VP8 " && buffer.length >= 30) {
+      return {
+        width: buffer.readUInt16LE(26) & 0x3fff,
+        height: buffer.readUInt16LE(28) & 0x3fff,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Intrinsic width of an avatar already on disk, used to break tier-rank ties on real sharpness.
+ */
+export async function readLocalAvatarWidthPx(filePath: string): Promise<number | null> {
+  try {
+    const buffer = await readFile(filePath);
+    return readRasterDimensions(buffer)?.width ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function findExistingLocalAvatar(

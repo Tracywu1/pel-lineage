@@ -21,6 +21,8 @@
     "snapshot:export": "tsx scripts/export-static-snapshot.ts",
     "avatars:cn": "tsx scripts/etl/fetch-cn-avatars.ts",
     "avatars:liquipedia": "tsx scripts/etl/fetch-player-avatars.ts",
+    "avatars:hd": "tsx scripts/etl/refetch-hd-avatars.ts",
+    "avatars:roster": "tsx scripts/etl/fetch-gp-roster-api.ts",
     "prepare": "lefthook install"
   },
   "devDependencies": {

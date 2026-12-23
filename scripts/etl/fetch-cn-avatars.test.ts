@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { isDomesticOrManualSource, shouldReplaceAvatarSource } from "./avatar-sources.js";
+import {
+  isDomesticOrManualSource,
+  readRasterDimensions,
+  shouldReplaceAvatarSource,
+} from "./avatar-sources.js";
 import {
   buildBosPortraitDownloadUrls,
   buildPlayerLookupIndex,
   type CandidatePlayer,
+  deriveTencentLegacyPortraitUrl,
   extractTencentPlayerPortraits,
   isVerifiedPelBaikeCard,
   matchKeyToUniquePlayer,
@@ -47,6 +52,103 @@ describe("avatar-sources priority hierarchy", () => {
     expect(shouldReplaceAvatarSource("manual_url", "cn_baike")).toBe(false);
     expect(isDomesticOrManualSource("cn_baike")).toBe(true);
     expect(isDomesticOrManualSource("liquipedia_infobox")).toBe(false);
+  });
+
+  it("lets an HD portrait rescue a sub-HD thumbnail despite lower provenance rank", () => {
+    expect(
+      shouldReplaceAvatarSource("cn_official", "cn_baike", {
+        existingWidthPx: 100,
+        incomingWidthPx: 690,
+      }),
+    ).toBe(true);
+    expect(
+      shouldReplaceAvatarSource("cn_baike", "liquipedia_commons", {
+        existingWidthPx: 120,
+        incomingWidthPx: 1024,
+      }),
+    ).toBe(true);
+  });
+
+  it("never lets a sub-HD candidate overwrite an existing HD portrait", () => {
+    expect(
+      shouldReplaceAvatarSource("cn_baike", "liquipedia_infobox", {
+        existingWidthPx: 690,
+        incomingWidthPx: 100,
+      }),
+    ).toBe(false);
+    expect(
+      shouldReplaceAvatarSource("cn_official", "manual_url", {
+        existingWidthPx: 1024,
+        incomingWidthPx: 150,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps provenance rank authoritative when both candidates are above the HD floor", () => {
+    expect(
+      shouldReplaceAvatarSource("cn_official", "liquipedia_infobox", {
+        existingWidthPx: 512,
+        incomingWidthPx: 1024,
+      }),
+    ).toBe(false);
+    expect(
+      shouldReplaceAvatarSource("cn_baike", "cn_baike", {
+        existingWidthPx: 512,
+        incomingWidthPx: 900,
+      }),
+    ).toBe(false);
+    expect(
+      shouldReplaceAvatarSource("cn_baike", "cn_baike", {
+        existingWidthPx: 512,
+        incomingWidthPx: 900,
+        allowSameTierRefresh: true,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("readRasterDimensions", () => {
+  it("reads intrinsic size from a PNG IHDR chunk", () => {
+    const png = Buffer.alloc(33);
+    png.write("\x89PNG", 0, "ascii");
+    png.writeUInt32BE(640, 16);
+    png.writeUInt32BE(900, 20);
+    expect(readRasterDimensions(png)).toEqual({ width: 640, height: 900 });
+  });
+
+  it("scans JPEG start-of-frame markers and skips entropy/DHT segments", () => {
+    const buf = Buffer.from([
+      0xff,
+      0xd8, // SOI
+      0xff,
+      0xe0,
+      0x00,
+      0x04,
+      0x11,
+      0x22, // APP0, segment length 4
+      0xff,
+      0xc4,
+      0x00,
+      0x02,
+      0x00, // DHT (must not be mistaken for SOF)
+      0xff,
+      0xc2,
+      0x00,
+      0x11,
+      0x08,
+      0x02,
+      0xd0,
+      0x01,
+      0x90,
+      0x03,
+      0x01, // SOF2 400x720
+    ]);
+    expect(readRasterDimensions(buf)).toEqual({ width: 400, height: 720 });
+  });
+
+  it("returns null for truncated or unrecognized buffers", () => {
+    expect(readRasterDimensions(Buffer.from("not an image at all, just text"))).toBeNull();
+    expect(readRasterDimensions(Buffer.alloc(4))).toBeNull();
   });
 });
 
@@ -273,10 +375,13 @@ describe("extractTencentPlayerPortraits & matchKeyToUniquePlayer", () => {
     };
 
     const extracted = extractTencentPlayerPortraits(apiPayload);
-    expect(extracted).toHaveLength(1);
+    // The 100×100 current-season thumbnail is kept only as a fallback; its 400×400 legacy twin wins.
+    expect(extracted.map((e) => e.imageUrl)).toEqual([
+      "https://game.gtimg.cn/images/gp/act/a20210207match_data/player/60010300.png",
+      "https://res.hpjyesport.qq.com/hpjy/static/image/player/default/2026PEL_S2/60010300.png",
+    ]);
     expect(extracted[0]?.names).toEqual(["Ydd", "福州NV・Ydd"]);
     expect(extracted[0]?.clubHint).toBe("福州NV");
-    expect(extracted[0]?.imageUrl).toContain("2026PEL_S2/60010300.png");
 
     const pYddNv = makePlayer({
       id: "p_ydd_nv",
@@ -294,6 +399,22 @@ describe("extractTencentPlayerPortraits & matchKeyToUniquePlayer", () => {
     });
     const idx = buildPlayerLookupIndex([pYddNv, pYddTec]);
     expect(matchKeyToUniquePlayer("Ydd", idx, "福州NV").player?.id).toBe("p_ydd_nv");
+  });
+});
+
+describe("deriveTencentLegacyPortraitUrl", () => {
+  it("maps a current-season 100x100 thumbnail to its 400x400 legacy twin by uid", () => {
+    expect(
+      deriveTencentLegacyPortraitUrl(
+        "https://res.hpjyesport.qq.com/hpjy/static/image/player/default/2026PEL_S2/60430809.png",
+      ),
+    ).toBe("https://game.gtimg.cn/images/gp/act/a20210207match_data/player/60430809.png");
+  });
+
+  it("returns null when the URL carries no numeric player uid", () => {
+    expect(
+      deriveTencentLegacyPortraitUrl("https://res.hpjyesport.qq.com/hpjy/team/logo.png"),
+    ).toBeNull();
   });
 });
 

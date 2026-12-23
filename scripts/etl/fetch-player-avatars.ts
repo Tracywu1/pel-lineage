@@ -17,6 +17,7 @@ import {
   type AvatarSourceTier,
   isDomesticOrManualSource,
   loadAvatarSources,
+  readLocalAvatarWidthPx,
   saveAvatarSources,
   shouldReplaceAvatarSource,
   writePlayerAvatarFile,
@@ -37,7 +38,7 @@ const USER_AGENT = "PEL-Lineage-Research/0.1 (contact: dev@pel-lineage.local)";
 const MIN_REQUEST_INTERVAL_MS = 2500;
 const WIKITEXT_BATCH_SIZE = 20;
 const IMAGEINFO_BATCH_SIZE = 20;
-const REQUESTED_THUMB_WIDTH = 480;
+const REQUESTED_THUMB_WIDTH = 1024;
 const MAX_CONSECUTIVE_THROTTLE_FAILURES = 3;
 const BACKOFF_SCHEDULE_MS = [5_000, 15_000, 30_000] as const;
 
@@ -79,6 +80,8 @@ interface MediaWikiRevisionsResponse {
 interface ImageInfoEntry {
   url?: string;
   thumburl?: string;
+  thumbwidth?: number;
+  thumbheight?: number;
   mime?: string;
   width?: number;
   height?: number;
@@ -147,6 +150,39 @@ class RateLimitAbortError extends Error {
 
 export function isPlaceholderAvatarFilename(filename: string): boolean {
   return PLACEHOLDER_AVATAR_PATTERN.test(filename);
+}
+
+export interface SelectedPortraitAsset {
+  readonly downloadUrl: string;
+  readonly widthPx: number | null;
+  readonly heightPx: number | null;
+}
+
+/**
+ * Picks the sharpest asset that still fits `maxWidthPx`, and reports the geometry of what is
+ * actually downloaded rather than of the untouched original.
+ * MediaWiki never upscales a thumbnail, so an original narrower than `maxWidthPx` is fetched
+ * at full resolution; only genuinely oversized originals fall back to the resized variant.
+ */
+export function selectPortraitAsset(
+  info: ImageInfoEntry,
+  maxWidthPx: number,
+): SelectedPortraitAsset | null {
+  const originalWidth = info.width ?? null;
+  const originalHeight = info.height ?? null;
+  if (info.url && (originalWidth === null || originalWidth <= maxWidthPx)) {
+    return { downloadUrl: info.url, widthPx: originalWidth, heightPx: originalHeight };
+  }
+  if (info.thumburl) {
+    return {
+      downloadUrl: info.thumburl,
+      widthPx: info.thumbwidth ?? originalWidth,
+      heightPx: info.thumbheight ?? originalHeight,
+    };
+  }
+  return info.url
+    ? { downloadUrl: info.url, widthPx: originalWidth, heightPx: originalHeight }
+    : null;
 }
 
 /**
@@ -932,12 +968,25 @@ async function main(): Promise<void> {
       const existingSource = avatarSources[player.id];
       const existing = existingLocalByPlayerId.get(player.id) ?? null;
 
-      // Protect domestic/manual portraits even when `--refresh` or `--refresh-images` is passed
+      const info = extractedFile
+        ? incomingTier === "liquipedia_commons"
+          ? (commonsInfoMap.get(extractedFile) ?? infoboxInfoMap.get(extractedFile) ?? null)
+          : (infoboxInfoMap.get(extractedFile) ?? commonsInfoMap.get(extractedFile) ?? null)
+        : null;
+      const selected = info ? selectPortraitAsset(info, REQUESTED_THUMB_WIDTH) : null;
+      const downloadUrl = selected?.downloadUrl ?? null;
+
+      // Protect domestic/manual portraits even when `--refresh` or `--refresh-images` is passed.
+      // Provenance rank may not pin a sub-HD thumbnail against a genuinely sharper candidate.
       if (
         existing &&
         existingSource &&
         isDomesticOrManualSource(existingSource.source) &&
-        !shouldReplaceAvatarSource(existingSource.source, incomingTier)
+        !shouldReplaceAvatarSource(existingSource.source, incomingTier, {
+          existingWidthPx:
+            (await readLocalAvatarWidthPx(existing.filePath)) ?? existingSource.width,
+          incomingWidthPx: selected?.widthPx ?? null,
+        })
       ) {
         manifestEntries.push({
           player,
@@ -962,13 +1011,6 @@ async function main(): Promise<void> {
         });
         continue;
       }
-
-      const info = extractedFile
-        ? incomingTier === "liquipedia_commons"
-          ? (commonsInfoMap.get(extractedFile) ?? infoboxInfoMap.get(extractedFile) ?? null)
-          : (infoboxInfoMap.get(extractedFile) ?? commonsInfoMap.get(extractedFile) ?? null)
-        : null;
-      const downloadUrl = info?.thumburl ?? info?.url ?? null;
 
       if (!extractedFile || !downloadUrl || rateLimited) {
         manifestEntries.push({
@@ -1001,8 +1043,8 @@ async function main(): Promise<void> {
           localPublicPath: publicPath,
           originTitle: extractedFile,
           originUrl: downloadUrl,
-          width: info?.width ?? null,
-          height: info?.height ?? null,
+          width: selected?.widthPx ?? null,
+          height: selected?.heightPx ?? null,
           fileSizeBytes: buffer.length,
           updatedAt: new Date().toISOString(),
         };
@@ -1012,7 +1054,7 @@ async function main(): Promise<void> {
           localPublicPath: publicPath,
           fileSizeBytes: buffer.length,
           status: "real_avatar",
-          note: `已下载（${incomingTier}，${REQUESTED_THUMB_WIDTH}px ${validExt.slice(1)}）`,
+          note: `已下载（${incomingTier}，${selected?.widthPx ?? "?"}×${selected?.heightPx ?? "?"} ${validExt.slice(1)}）`,
         });
       } catch (err) {
         if (err instanceof RateLimitAbortError) {
